@@ -19,11 +19,13 @@ class CliValidation(unittest.TestCase):
                 self.assertEqual(result.returncode, 0)
                 self.assertIn('add URL', result.stdout)
                 self.assertIn('restart', result.stdout)
+                self.assertIn('resources [--disk]', result.stdout)
 
     def test_no_arbitrary_command_or_options(self):
         for args in (('bash',), ('exec', '/bin/sh'), ('status', '--help'),
                      ('restart', 'other.service'), ('logs', '--directory=/'),
-                     ('list', '--help'), ('--help', 'extra')):
+                     ('list', '--help'), ('--help', 'extra'), ('resources', '/tmp'),
+                     ('resources', '--disk', 'extra')):
             with self.subTest(args=args):
                 self.assertEqual(self.run_cli(*args).returncode, 2)
 

@@ -90,6 +90,7 @@ codex-discord add CHANNEL_URL
 codex-discord remove CHANNEL_URL
 codex-discord list
 codex-discord status
+codex-discord resources
 codex-discord logs
 ```
 
@@ -101,6 +102,8 @@ Update from a trusted checkout (active turns are interrupted and recovered by th
 git pull --ff-only
 sudo bash install.sh
 ```
+
+By default, idle containers stop automatically after ten minutes, retaining their files, conversation and authentication. Active tasks are not interrupted by idle eviction. Use `codex-discord resources --disk` to inspect persistent storage as well as running containers.
 
 See [configuration and operations](docs/operations.md) for resource limits, deployment details and troubleshooting.
 

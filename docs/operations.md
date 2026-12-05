@@ -19,9 +19,11 @@ The installer creates `/home/codex/discord-bot/bot.env` with mode 0600. See [`bo
 | `CODEX_DISCORD_MAX_LIVE` | `2` | Maximum resident channel containers. |
 | `CODEX_DISCORD_MEMORY` | `2g` | Memory limit per container. Increase for Lean. |
 | `CODEX_DISCORD_CPUS` | `2` | CPU limit per container. |
-| `CODEX_DISCORD_IDLE_SECONDS` | `0` | Idle eviction timeout; zero disables timed eviction. |
+| `CODEX_DISCORD_IDLE_SECONDS` | `600` | Stop a container after ten minutes without an active turn; zero disables timed eviction. |
 
-The active-turn limit must be at least one and no greater than the resident-container limit (maximum 32). Containers have a 256-PID limit and a 512 MiB temporary filesystem. Idle eviction preserves named volumes. Monitor persistent disk use separately.
+The active-turn limit must be at least one and no greater than the resident-container limit (maximum 32). Containers have a 256-PID limit and a 512 MiB temporary filesystem. Idle eviction preserves named volumes, the native thread ID and login state. Containers start again on demand. When the resident limit is reached, the least recently used idle container is retired first; queued requests and recovery backoff do not pin containers. A turn holding a slot is never evicted just for being long-running. Detached background processes are not persistent jobs: save their results in the workspace and keep the turn active while they run.
+
+Use `codex-discord resources` to inspect host memory, available filesystem capacity and running containers (CPU, memory and process counts). Add `--disk` to measure each channel's persistent state and workspace, including those retained after revocation. This uses a read-only disk scan that may take time for large workspaces. Missing stats are reported as unavailable. The report never deletes data. CPU and memory are capped per container by the existing launcher; disk space is monitored, not hard-quota limited. A single computation can still fill storage. Leave headroom for the OS, bridge, downloads and temporary rendering containers; administrative enrollment probes also consume resources.
 
 Update global settings in `bot.env`, then use `codex-discord restart` when no work is active. The native harness controls turn duration and tool execution; there is no separate per-turn command-count limit. Ordinary mentions and the legacy `!research` alias use the same adaptive prompt, tools, progress reporting and recovery. No special long-task mode is required; provider limits still apply.
 

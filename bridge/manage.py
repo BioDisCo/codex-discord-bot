@@ -15,6 +15,7 @@ from access import change, load, parse_url
 from appserver import ENV, is_verified, verified_path
 from channelctl import verify
 from recovery import Journal
+from resources import report
 
 
 def run_channel(action, key, *, capture=False):
@@ -55,8 +56,13 @@ def main(argv=None):
     sub.add_parser('list', help='List channels and verification status')
     s = sub.add_parser('invokers', help='Configure who can invoke Codex')
     s.add_argument('mode', choices=('owner','all'))
+    resources = sub.add_parser('resources', help='Show host and channel resource usage')
+    resources.add_argument('--disk', action='store_true', help='Measure persistent volume sizes')
     a = p.parse_args(argv)
     os.umask(0o077)
+    if a.action == 'resources':
+        report(BASE, ENV, disk=a.disk)
+        return
     # Serialize administrative operations without holding the short-lived
     # access file lock during OAuth or model calls.
     with (BASE / '.manage.lock').open('a') as lock:

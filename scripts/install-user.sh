@@ -50,7 +50,7 @@ else
     for f in access.py README.md; do
         if [[ -f "$DEST/$f" ]]; then cp -p "$DEST/$f" "$backup/$f"; fi
     done
-    for f in bot.py math_render.py artifact_export.py attachment_import.py recovery.py channelctl.py manage.py README.md; do
+    for f in bot.py math_render.py artifact_export.py attachment_import.py recovery.py resources.py channelctl.py manage.py README.md; do
         if [[ -f "$DEST/v6/$f" ]]; then cp -p "$DEST/v6/$f" "$backup/v6/$f"; fi
     done
     unitdir="$HOME/.config/systemd/user"
@@ -68,7 +68,7 @@ CHECK
     systemctl --user stop codex-discord.service
 fi
 install -m 600 "$SRC/access.py" "$DEST/access.py"
-for f in bot.py math_render.py artifact_export.py attachment_import.py recovery.py channelctl.py manage.py; do install -m 600 "$SRC/bridge/$f" "$DEST/v6/$f"; done
+for f in bot.py math_render.py artifact_export.py attachment_import.py recovery.py resources.py channelctl.py manage.py; do install -m 600 "$SRC/bridge/$f" "$DEST/v6/$f"; done
 install -m 700 "$SRC/bridge/cleanup" "$DEST/v6/cleanup-v6"
 install -m 600 "$SRC/README.md" "$DEST/README.md"
 install -m 600 "$SRC/SECURITY.md" "$DEST/SECURITY.md"

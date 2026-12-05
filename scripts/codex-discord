@@ -14,6 +14,7 @@ Usage: codex-discord COMMAND
   restart            Restart the bot
   status             Show service status
   logs               Follow service logs
+  resources [--disk] Show resource usage (optionally measure disk usage)
 HELP
 }
 # Accept only documented operations. Never forward arbitrary shell commands,
@@ -22,6 +23,7 @@ case "${1:-}" in
   ''|-h|--help|help) [[ $# -le 1 ]] || { usage >&2; exit 2; }; usage; exit 0 ;;
   add|remove) [[ $# == 2 && $2 != -* ]] || { usage >&2; exit 2; } ;;
   invokers) [[ $# == 2 && ( $2 == owner || $2 == all ) ]] || { usage >&2; exit 2; } ;;
+  resources) [[ $# == 1 || ( $# == 2 && $2 == --disk ) ]] || { usage >&2; exit 2; } ;;
   list|start|stop|restart|status|logs) [[ $# == 1 ]] || { usage >&2; exit 2; } ;;
   *) usage >&2; exit 2 ;;
 esac
@@ -41,5 +43,5 @@ case "$1" in
   restart) exec /usr/bin/systemctl --user restart codex-discord.service ;;
   status) exec /usr/bin/systemctl --user status codex-discord.service --no-pager ;;
   logs) exec /usr/bin/journalctl --user -u codex-discord.service -f --no-pager ;;
-  add|remove|list|invokers) exec /usr/bin/python3 -E /home/codex/discord-bot/v6/manage.py "$@" ;;
+  add|remove|list|invokers|resources) exec /usr/bin/python3 -E /home/codex/discord-bot/v6/manage.py "$@" ;;
 esac

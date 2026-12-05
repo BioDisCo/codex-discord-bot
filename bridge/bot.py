@@ -24,7 +24,7 @@ MODE=os.environ.get('PUBLISH_MODE','auto')
 if MODE not in ('auto','review'): raise ValueError('Invalid publication mode')
 MAX_ACTIVE=int(os.environ.get('CODEX_DISCORD_MAX_ACTIVE', os.environ.get('V6_MAX_ACTIVE','1')))
 MAX_LIVE=int(os.environ.get('CODEX_DISCORD_MAX_LIVE', os.environ.get('V6_MAX_LIVE','2')))
-IDLE=int(os.environ.get('CODEX_DISCORD_IDLE_SECONDS', os.environ.get('V6_IDLE_SECONDS','0')))
+IDLE=int(os.environ.get('CODEX_DISCORD_IDLE_SECONDS', os.environ.get('V6_IDLE_SECONDS','600')))
 if not 1<=MAX_ACTIVE<=MAX_LIVE<=32 or IDLE<0: raise ValueError('Invalid concurrency limits')
 load_access(BASE, require=True)  # Reject invalid configuration at startup.
 intents=discord.Intents.none(); intents.guilds=True; intents.guild_messages=True; intents.message_content=True
@@ -32,6 +32,9 @@ client=discord.Client(intents=intents,allowed_mentions=discord.AllowedMentions.n
 logging.basicConfig(level=logging.INFO,format='%(levelname)s %(name)s: %(message)s')
 slots=asyncio.Semaphore(MAX_ACTIVE); pool_lock=asyncio.Lock()
 sessions={}; active={}; drafts={}; cooldown={}
+# A queued request or retry delay does not occupy a running container.
+# Only turns holding an execution slot pin a resident session.
+leased=set()
 reaper=None
 
 @dataclasses.dataclass
@@ -219,16 +222,36 @@ async def retire(k):
         s=sessions.pop(k,None)
         if s: await s.close()
 
+def healthy(s):
+    return not s.closed and s.proc is not None and s.proc.returncode is None and s.reader is not None and not s.reader.done()
+
+
+@contextlib.asynccontextmanager
+async def reserve(k):
+    async with slots:
+        leased.add(k)
+        try:
+            yield
+        finally:
+            # Measure idleness from the end of the entire turn, including
+            # attachment uploads, rather than from container startup.
+            if k in sessions:
+                sessions[k].last_used=time.monotonic()
+            leased.discard(k)
+
+
 async def acquire(k,meta):
     async with pool_lock:
         s=sessions.get(k)
-        if s and not s.closed and s.proc.returncode is None and not s.reader.done(): return s
+        if s and healthy(s): return s
         if s:
             sessions.pop(k,None); await s.close()
         if len(sessions)>=MAX_LIVE:
-            candidates=[(v.last_used,j) for j,v in sessions.items() if j not in active]
+            candidates=[(v.last_used,j) for j,v in sessions.items() if j not in leased]
             if not candidates: raise RpcError('All resident channels busy')
-            victim=min(candidates)[1]; await sessions.pop(victim).close()
+            victim=min(candidates)[1]
+            logging.info('Evicting idle channel %s/%s to free a resident slot',*victim)
+            await sessions.pop(victim).close()
         s=AppServer(k)
         try:
             await s.open(); await s.load_thread(meta['thread'],meta['model'],meta['effort'])
@@ -253,10 +276,24 @@ async def maintenance():
             k, uid = dk
             if k not in allowed_keys or (invokers == 'owner' and uid != OWNER):
                 drafts.pop(dk, None)
-        async with pool_lock:
-            for k, s in list(sessions.items()):
-                if k not in active and (k not in allowed_keys or (IDLE and time.monotonic()-s.last_used>IDLE)):
-                    sessions.pop(k); await s.close()
+        await reap_idle(allowed_keys)
+
+
+async def reap_idle(allowed_keys):
+    async with pool_lock:
+        for k, s in list(sessions.items()):
+            if k in leased:
+                continue
+            reason = ('revoked' if k not in allowed_keys else
+                      'disconnected' if not healthy(s) else
+                      'idle timeout' if IDLE and time.monotonic()-s.last_used>=IDLE else None)
+            if reason:
+                sessions.pop(k)
+                logging.info('Retiring channel %s/%s (%s)',*k,reason)
+                try:
+                    await s.close()
+                except Exception as exc:
+                    logging.warning('Idle channel cleanup failed (%s)',type(exc).__name__)
 
 
 CONTROL={'!settings','!model','!effort','!math','!jobs','!status','!stop','!cancel','!new','!steer','!research','!publish','!discard','!help','!files','!resume'}
@@ -310,7 +347,7 @@ async def prompt_for(m,meta,steering=False):
 async def run_job(m,j,recovering=False):
     k=key(m); messages=[]; emitted=0
     try:
-        async with slots:
+        async with reserve(k):
             if not job_allowed(k,j): return
             meta=read_state(k)
             j.phase='starting'; s=await acquire(k,meta); j.server=s
@@ -383,7 +420,7 @@ async def status(m,j):
 async def on_ready():
     global reaper
     invokers, channels = current_access(BASE)
-    logging.info('Ready; native app-server; invokers=%s; mode=%s; channels=%d',invokers,MODE,len(channels))
+    logging.info('Ready; native app-server; invokers=%s; mode=%s; channels=%d; concurrent turns=%d; resident limit=%d; idle timeout=%ds',invokers,MODE,len(channels),MAX_ACTIVE,MAX_LIVE,IDLE)
     if reaper is None or reaper.done(): reaper=asyncio.create_task(maintenance())
     restore_jobs()
 
