@@ -1,22 +1,45 @@
 #!/usr/bin/env bash
+# Installed root-owned. The service operations themselves never run as root.
 set -euo pipefail
-# Administration runs as the dedicated account, never as root.
-if [[ $(id -u) == 0 ]]; then
-    cd /
-    exec sudo -H -u codex /usr/local/bin/codex-discord "$@"
-fi
-if [[ $(id -un) != codex ]]; then
-    echo 'Run as the codex account (sudo -iu codex), or use sudo codex-discord ...' >&2
-    exit 1
-fi
-export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-cd "$HOME/discord-bot"
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+usage() {
+    cat <<'HELP'
+Usage: codex-discord COMMAND
+  add URL            Authenticate, verify and authorize a channel
+  remove URL         Revoke access without deleting its workspace
+  list               List channels and verification status
+  invokers owner|all Configure who can invoke Codex
+  start              Enable and start the bot
+  stop               Stop the bot
+  restart            Restart the bot
+  status             Show service status
+  logs               Follow service logs
+HELP
+}
+# Accept only documented operations. Never forward arbitrary shell commands,
+# paths, systemctl options, or Python arguments through the delegation rule.
 case "${1:-}" in
-  start) exec systemctl --user enable --now codex-discord.service ;;
-  stop) exec systemctl --user stop codex-discord.service ;;
-  status) exec systemctl --user status codex-discord.service --no-pager ;;
-  logs) exec journalctl --user -u codex-discord.service -f ;;
-  restart) exec systemctl --user restart codex-discord.service ;;
-  *) exec python3 "$HOME/discord-bot/v6/manage.py" "$@" ;;
+  ''|-h|--help|help) [[ $# -le 1 ]] || { usage >&2; exit 2; }; usage; exit 0 ;;
+  add|remove) [[ $# == 2 && $2 != -* ]] || { usage >&2; exit 2; } ;;
+  invokers) [[ $# == 2 && ( $2 == owner || $2 == all ) ]] || { usage >&2; exit 2; } ;;
+  list|start|stop|restart|status|logs) [[ $# == 1 ]] || { usage >&2; exit 2; } ;;
+  *) usage >&2; exit 2 ;;
+esac
+if [[ $(/usr/bin/id -un) != codex ]]; then
+    # The administrator's cwd may not be readable by the service account.
+    cd /
+    exec /usr/bin/sudo -n -H -u codex -- /usr/local/bin/codex-discord "$@"
+fi
+# Never run service-account code as root, even when called with explicit sudo.
+[[ $(/usr/bin/id -u) != 0 && "$HOME" == /home/codex ]] || exit 1
+export XDG_RUNTIME_DIR="/run/user/$(/usr/bin/id -u)"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+cd /home/codex/discord-bot
+case "$1" in
+  start) exec /usr/bin/systemctl --user enable --now codex-discord.service ;;
+  stop) exec /usr/bin/systemctl --user stop codex-discord.service ;;
+  restart) exec /usr/bin/systemctl --user restart codex-discord.service ;;
+  status) exec /usr/bin/systemctl --user status codex-discord.service --no-pager ;;
+  logs) exec /usr/bin/journalctl --user -u codex-discord.service -f --no-pager ;;
+  add|remove|list|invokers) exec /usr/bin/python3 -E /home/codex/discord-bot/v6/manage.py "$@" ;;
 esac

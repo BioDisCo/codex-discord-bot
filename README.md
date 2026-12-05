@@ -28,11 +28,12 @@ sudo bash install.sh
 
 For Lean and Mathlib, use `sudo bash install.sh --with-lean` on the initial installation. The standard image includes Python and other general-purpose development tools.
 
-**3. Configure the bot.** Switch to the dedicated, unprivileged account. All remaining setup and day-to-day administration run as this user:
+The installer authorizes the administrator who ran it through sudo to run routine `codex-discord` commands directly. The bot itself always runs as the unprivileged `codex` service account.
+
+**3. Configure the bot.** Edit the private configuration created by the installer:
 
 ```sh
-sudo -iu codex
-nano ~/discord-bot/bot.env
+sudo -H -u codex nano /home/codex/discord-bot/bot.env
 ```
 
 ```dotenv
@@ -76,9 +77,7 @@ Mention `@Codex` in an enrolled channel. For example:
 
 ## Administration
 
-Run these commands as the dedicated `codex` account. From an administrator shell, switch once with `sudo -iu codex`. The system CLI also supports `sudo codex-discord …` as an administrator convenience.
-
-Add channels from any server to which the bot has been invited. Each new workspace has an independent device login. Adding and removing channels does not require restarting other conversations.
+Run the following commands from your usual administrator account; there is no need to switch to the service account. Add channels from any server to which the bot has been invited. Each new workspace has an independent device login. Adding and removing channels does not require restarting other conversations.
 
 ```sh
 codex-discord add CHANNEL_URL
@@ -90,14 +89,12 @@ codex-discord logs
 
 Enroll threads explicitly using their own URLs. Removing a channel revokes access without deleting its research files or conversation. The default invocation policy is owner-only. If your account or workspace arrangement permits shared invocation, use `codex-discord invokers all`; `invokers owner` restores owner-only access. The software does not grant account-sharing rights.
 
-For routine bridge updates, maintain a separate trusted checkout under the `codex` account (not inside a channel workspace or the deployed runtime directory). As `codex`, clone the repository once, then update when no work is active:
+Update from a trusted checkout while no work is active:
 
 ```sh
 git pull --ff-only
-bash install.sh
+sudo bash install.sh
 ```
-
-System-level changes (packages, firewall, or the system CLI) still require an administrator to review a trusted checkout and run `sudo bash install.sh`.
 
 See [configuration and operations](docs/operations.md) for resource limits, deployment details and troubleshooting.
 

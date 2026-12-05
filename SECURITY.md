@@ -11,6 +11,10 @@ Codex Discord Bot executes model-generated commands and accepts input from Disco
 - Each channel must pass live verification before enrollment. The probes check the existence and inaccessibility of the authentication file, a nonsecret canary, workspace writes, Python, public HTTPS and actual native shell/web-search events. Do not bypass these checks or substitute an unrestricted sandbox. The stored verification fingerprint covers the configuration, launcher and app-server client; it is not a full attestation of the image, firewall or host. Reverify after changes to any isolation boundary.
 - Artifact export is limited to the originating workspace. The bridge rejects path traversal, symlinks, nonregular files and conventional credential paths; this is not a scanner for arbitrary secrets in files.
 
+## Host administration
+
+The installer is run by a trusted administrator and installs a root-owned launcher. When invoked through sudo, it enrolls that administrator in a narrowly scoped sudoers rule permitting only the launcher with `codex` as the target user. The launcher accepts only documented operations; it never runs the bridge or channel administration code as root. The service account receives no sudo permission. Do not grant the service account access to the administrator-owned source checkout.
+
 ## Residual risks
 
 These controls are targeted checks and containment measures, not a complete security audit or a proof of isolation. In particular:

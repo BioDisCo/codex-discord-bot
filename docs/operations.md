@@ -45,13 +45,13 @@ The agent can download software and install it under writable workspace paths. S
 
 ## Service lifecycle and updates
 
-Routine administration runs as the `codex` account. Use `sudo -iu codex` once from an administrator shell; the CLI supplies the systemd user-session environment.
+Routine commands are run from the administrator account that invoked `sudo bash install.sh`. The root-owned launcher delegates to the `codex` account using a per-operator sudoers entry for that launcher only. No password prompt or explicit sudo is required for these commands. The service account needs no sudo privileges and cannot administer the host. A direct root install does not enroll any non-root operator; run the installer through sudo from the intended administrator account to enroll it. To revoke that delegation, a host administrator can remove `/etc/sudoers.d/codex-discord-USERNAME` using sudo (this does not revoke any independent administrator privileges).
 
 `codex-discord start` enables and starts the service. `stop` stops it without disabling automatic startup; `restart`, `status` and `logs` provide the corresponding administrative operations. The service survives terminal disconnection and starts at boot.
 
 Files and native conversation pointers survive restarts. Interrupted tasks do **not** automatically resume after a service or machine restart. Use `!research` to resume work from the persisted context, and finish or stop active turns before updating.
 
-From a separate trusted source checkout owned by `codex`, `git pull --ff-only` followed by `bash install.sh` updates the bridge without root. The root-owned firewall and system CLI are not changed by this path. Initial provisioning and system-level changes still require an administrator using a separate trusted checkout. The installer runs the offline tests, validates the configuration, preserves the existing login, access policy, volumes and verified runtime files, and restarts the service. It refuses to overwrite an unrecognized installation or unexpectedly modified verified runtime. A private backup of the replaced bridge and service files is printed during an update. Restore those files and service settings to roll back; do not delete the channel volumes.
+From the trusted source checkout, `git pull --ff-only` followed by `sudo bash install.sh` updates the bridge. The installer runs the offline tests, validates the configuration, preserves the existing login, access policy, volumes and verified runtime files, and restarts the service. It refuses to overwrite an unrecognized installation or unexpectedly modified verified runtime. A private backup of the replaced bridge and service files is printed during an update. Restore those files and service settings to roll back; do not delete the channel volumes.
 
 ## Troubleshooting
 
