@@ -227,7 +227,7 @@ async def on_message(m):
         return
     if not (mention or name in ('!research','!steer')): return
     if not is_verified(k):
-        await send_text(m.channel,'This discussion needs its own device login and sandbox verification. Ask the administrator to run `sudo codex-discord add CHANNEL_URL` on the bot host.'); return
+        await send_text(m.channel,'This discussion needs its own device login and sandbox verification. Ask the administrator to run `codex-discord add CHANNEL_URL` as the dedicated bot account.'); return
     if throttled(m.author.id): await send_text(m.channel,'Please wait 20 seconds between requests.'); return
     if j:
         async with j.steering:

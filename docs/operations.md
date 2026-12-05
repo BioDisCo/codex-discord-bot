@@ -23,11 +23,11 @@ The installer creates `/home/codex/discord-bot/bot.env` with mode 0600. See [`bo
 
 The active-turn limit must be at least one and no greater than the resident-container limit (maximum 32). Containers have a 256-PID limit and a 512 MiB temporary filesystem. Idle eviction preserves named volumes. Monitor persistent disk use separately.
 
-Update global settings in `bot.env`, then use `sudo codex-discord restart` when no work is active. The native harness controls turn duration and tool execution; there is no separate per-turn command-count limit.
+Update global settings in `bot.env`, then use `codex-discord restart` when no work is active. The native harness controls turn duration and tool execution; there is no separate per-turn command-count limit.
 
 ## Channels and conversations
 
-`sudo codex-discord add CHANNEL_URL` authenticates a workspace when necessary, verifies it and enrolls it. Re-adding an already verified workspace is idempotent. Explicitly enroll every channel or thread you intend to use. The bot must also have the necessary Discord permissions in that server and channel.
+`codex-discord add CHANNEL_URL` authenticates a workspace when necessary, verifies it and enrolls it. Re-adding an already verified workspace is idempotent. Explicitly enroll every channel or thread you intend to use. The bot must also have the necessary Discord permissions in that server and channel.
 
 Access-policy changes are read live. Removal rejects new requests immediately and cancels work on the next maintenance pass; messages already being uploaded cannot be recalled. Re-enrollment preserves existing files and login state.
 
@@ -45,21 +45,23 @@ The agent can download software and install it under writable workspace paths. S
 
 ## Service lifecycle and updates
 
-`sudo codex-discord start` enables and starts the service. `stop` stops it without disabling automatic startup; `restart`, `status` and `logs` provide the corresponding administrative operations. The service survives terminal disconnection and starts at boot.
+Routine administration runs as the `codex` account. Use `sudo -iu codex` once from an administrator shell; the CLI supplies the systemd user-session environment.
+
+`codex-discord start` enables and starts the service. `stop` stops it without disabling automatic startup; `restart`, `status` and `logs` provide the corresponding administrative operations. The service survives terminal disconnection and starts at boot.
 
 Files and native conversation pointers survive restarts. Interrupted tasks do **not** automatically resume after a service or machine restart. Use `!research` to resume work from the persisted context, and finish or stop active turns before updating.
 
-From the trusted source checkout, `git pull` followed by `sudo bash install.sh` updates the bridge. The installer runs the offline tests, validates the configuration, preserves the existing login, access policy, volumes and verified runtime files, and restarts the service. It refuses to overwrite an unrecognized installation or unexpectedly modified verified runtime. A private backup of the replaced bridge and service files is printed during an update. Restore those files and service settings to roll back; do not delete the channel volumes.
+From a separate trusted source checkout owned by `codex`, `git pull --ff-only` followed by `bash install.sh` updates the bridge without root. The root-owned firewall and system CLI are not changed by this path. Initial provisioning and system-level changes still require an administrator using a separate trusted checkout. The installer runs the offline tests, validates the configuration, preserves the existing login, access policy, volumes and verified runtime files, and restarts the service. It refuses to overwrite an unrecognized installation or unexpectedly modified verified runtime. A private backup of the replaced bridge and service files is printed during an update. Restore those files and service settings to roll back; do not delete the channel volumes.
 
 ## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| Bot is silent in a new channel | `sudo codex-discord list`; check enrollment, Message Content Intent and Discord channel permissions. `!settings` tests routing without invoking Codex. |
+| Bot is silent in a new channel | `codex-discord list`; check enrollment, Message Content Intent and Discord channel permissions. `!settings` tests routing without invoking Codex. |
 | Device login fails | Use an interactive terminal; enable device-code authentication in ChatGPT account settings if required. |
-| A workspace needs verification | Stop its work, remove its authorization, wait for the instance to stop, and run `sudo codex-discord add CHANNEL_URL` again. If a valid marker must be invalidated after an intentional runtime change, use the local verification tool in the deployed bridge directory as the dedicated user before re-enrollment. |
+| A workspace needs verification | Stop its work, remove its authorization, wait for the instance to stop, and run `codex-discord add CHANNEL_URL` again. If a valid marker must be invalidated after an intentional runtime change, use the local verification tool in the deployed bridge directory as the dedicated user before re-enrollment. |
 | Shell or web-search verification fails | Check the local diagnostic and container/firewall configuration. Do not relax isolation to make the probe pass. |
 | No image attachment | Grant Attach Files permission and ask the bot to link a file in `/workspace`, or use `!files PATH`. |
-| A request fails | `sudo codex-discord logs`; the workspace remains available. |
+| A request fails | `codex-discord logs`; the workspace remains available. |
 
 For the threat model and limitations, see [SECURITY.md](../SECURITY.md).

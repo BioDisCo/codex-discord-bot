@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $(id -u) != 0 ]]; then
-    echo 'Use sudo codex-discord ... from your administrator account.' >&2
+# Administration runs as the dedicated account, never as root.
+if [[ $(id -u) == 0 ]]; then
+    cd /
+    exec sudo -H -u codex /usr/local/bin/codex-discord "$@"
+fi
+if [[ $(id -un) != codex ]]; then
+    echo 'Run as the codex account (sudo -iu codex), or use sudo codex-discord ...' >&2
     exit 1
 fi
-uid=$(id -u codex)
-cd /
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+cd "$HOME/discord-bot"
 case "${1:-}" in
-  start) exec systemctl --user --machine=codex@.host enable --now codex-discord.service ;;
-  stop) exec systemctl --user --machine=codex@.host stop codex-discord.service ;;
-  status) exec systemctl --user --machine=codex@.host status codex-discord.service --no-pager ;;
-  logs) exec sudo -H -u codex env XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" journalctl --user -u codex-discord.service -f ;;
-  restart) exec systemctl --user --machine=codex@.host restart codex-discord.service ;;
-  *) exec sudo -H -u codex env XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" python3 /home/codex/discord-bot/v6/manage.py "$@" ;;
+  start) exec systemctl --user enable --now codex-discord.service ;;
+  stop) exec systemctl --user stop codex-discord.service ;;
+  status) exec systemctl --user status codex-discord.service --no-pager ;;
+  logs) exec journalctl --user -u codex-discord.service -f ;;
+  restart) exec systemctl --user restart codex-discord.service ;;
+  *) exec python3 "$HOME/discord-bot/v6/manage.py" "$@" ;;
 esac

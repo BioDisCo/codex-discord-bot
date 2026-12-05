@@ -28,10 +28,11 @@ sudo bash install.sh
 
 For Lean and Mathlib, use `sudo bash install.sh --with-lean` on the initial installation. The standard image includes Python and other general-purpose development tools.
 
-**3. Configure the bot.** Edit the private configuration created by the installer:
+**3. Configure the bot.** Switch to the dedicated, unprivileged account. All remaining setup and day-to-day administration run as this user:
 
 ```sh
-sudo -H -u codex nano /home/codex/discord-bot/bot.env
+sudo -iu codex
+nano ~/discord-bot/bot.env
 ```
 
 ```dotenv
@@ -45,8 +46,8 @@ Find your user ID by enabling Discord's Developer Mode and choosing **Copy User 
 **4. Add a channel and start the bot.** Copy the channel's URL from Discord and substitute it below.
 
 ```sh
-sudo codex-discord add 'https://discord.com/channels/SERVER_ID/CHANNEL_ID'
-sudo codex-discord start
+codex-discord add 'https://discord.com/channels/SERVER_ID/CHANNEL_ID'
+codex-discord start
 ```
 
 Follow the ChatGPT device-login prompt. Enrollment runs live sandbox, credential-isolation and native-tool checks; do not proceed if verification fails. The service runs independently of your terminal.
@@ -75,24 +76,28 @@ Mention `@Codex` in an enrolled channel. For example:
 
 ## Administration
 
+Run these commands as the dedicated `codex` account. From an administrator shell, switch once with `sudo -iu codex`. The system CLI also supports `sudo codex-discord …` as an administrator convenience.
+
 Add channels from any server to which the bot has been invited. Each new workspace has an independent device login. Adding and removing channels does not require restarting other conversations.
 
 ```sh
-sudo codex-discord add CHANNEL_URL
-sudo codex-discord remove CHANNEL_URL
-sudo codex-discord list
-sudo codex-discord status
-sudo codex-discord logs
+codex-discord add CHANNEL_URL
+codex-discord remove CHANNEL_URL
+codex-discord list
+codex-discord status
+codex-discord logs
 ```
 
-Enroll threads explicitly using their own URLs. Removing a channel revokes access without deleting its research files or conversation. The default invocation policy is owner-only. If your account or workspace arrangement permits shared invocation, use `sudo codex-discord invokers all`; `invokers owner` restores owner-only access. The software does not grant account-sharing rights.
+Enroll threads explicitly using their own URLs. Removing a channel revokes access without deleting its research files or conversation. The default invocation policy is owner-only. If your account or workspace arrangement permits shared invocation, use `codex-discord invokers all`; `invokers owner` restores owner-only access. The software does not grant account-sharing rights.
 
-Update from a trusted checkout while no work is active:
+For routine bridge updates, maintain a separate trusted checkout under the `codex` account (not inside a channel workspace or the deployed runtime directory). As `codex`, clone the repository once, then update when no work is active:
 
 ```sh
-git pull
-sudo bash install.sh
+git pull --ff-only
+bash install.sh
 ```
+
+System-level changes (packages, firewall, or the system CLI) still require an administrator to review a trusted checkout and run `sudo bash install.sh`.
 
 See [configuration and operations](docs/operations.md) for resource limits, deployment details and troubleshooting.
 

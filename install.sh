@@ -1,10 +1,23 @@
 #!/usr/bin/env bash
-# Administrator entry point. Run only a trusted, reviewed checkout.
+# Initial host provisioning requires root. Routine updates can run as codex.
+# Run only a trusted, reviewed checkout.
 set -euo pipefail
-[[ $(id -u) == 0 ]] || { echo 'Run sudo bash install.sh' >&2; exit 1; }
 SRC=$(cd -- "$(dirname -- "$0")" && pwd)
 LEAN=no
 case "${1:-}" in '') ;; --with-lean) LEAN=yes ;; *) echo 'Usage: sudo bash install.sh [--with-lean]' >&2; exit 2 ;; esac
+# The codex account can update its own bridge and user service without
+# touching root-owned firewall rules, packages, or the system CLI.
+if [[ $(id -u) != 0 ]]; then
+    [[ $(id -un) == codex && "$HOME" == /home/codex ]] || { echo 'For provisioning use sudo bash install.sh; for routine updates run as codex.' >&2; exit 1; }
+    [[ "$LEAN" == no && -f "$HOME/discord-bot/v6/appserver.py" ]] || { echo 'Initial provisioning requires the administrator.' >&2; exit 1; }
+    [[ -f /run/codex-v6-egress.ready ]] && systemctl is-active --quiet codex-v6-egress.service || { echo 'Existing egress guard not active. Ask the administrator to repair it.' >&2; exit 1; }
+    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+    bash "$SRC/scripts/install-user.sh" upgrade no
+    systemctl --user enable --now codex-discord.service
+    echo 'Bridge updated. Use codex-discord list. System-level changes require an administrator.'
+    exit 0
+fi
 if [[ -f /home/codex/discord-bot/v6/appserver.py ]]; then
     MODE=upgrade
     [[ "$LEAN" == no ]] || { echo 'Existing install: --with-lean is for new builds only.' >&2; exit 2; }
@@ -39,7 +52,7 @@ sudo -H -u codex env XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="
 install -m 755 "$stage/scripts/codex-discord" /usr/local/bin/codex-discord
 if [[ "$MODE" == fresh ]]; then
     bash "$stage/scripts/install-egress.sh"
-    echo 'Configure bot.env, add a channel, and run sudo codex-discord start. See README.md.'
+    echo 'Switch to the codex account, configure bot.env, add a channel and start the bot. See README.md.'
 else
     systemctl --user --machine=codex@.host enable --now codex-discord.service
     echo 'Upgrade complete. Use sudo codex-discord list.'
