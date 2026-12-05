@@ -14,6 +14,7 @@ sys.path.insert(0, str(BASE))
 from access import change, load, parse_url
 from appserver import ENV, is_verified, verified_path
 from channelctl import verify
+from recovery import Journal
 
 
 def run_channel(action, key, *, capture=False):
@@ -65,6 +66,7 @@ def main(argv=None):
         elif a.action == 'remove':
             k = parse_url(a.url)
             change(BASE, 'remove', k)
+            Journal(BASE).remove(k)
             print('Revoked:', url(k), '(workspace and login kept; running work will be stopped)')
         elif a.action == 'invokers':
             change(BASE, 'invokers', a.mode)

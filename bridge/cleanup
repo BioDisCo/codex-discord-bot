@@ -1,5 +1,24 @@
 #!/bin/bash
 set -euo pipefail
+cd -- "$(dirname -- "$0")"
+case "${1:-}" in ''|--stale) ;; *) exit 2 ;; esac
+target=''
+if [[ $# == 3 && $1 == --stale && $2 =~ ^[0-9]{1,20}$ && $3 =~ ^[0-9]{1,20}$ ]]; then
+  target="codex-v6-$2-$3"
+elif [[ $# -gt 1 ]]; then exit 2; fi
+# On boot, remove abandoned containers left by an unclean shutdown. Take the
+# same channel lock as run-channel so an in-progress login/probe isn't killed.
+# Neither this nor normal shutdown removes the channel's named volumes.
 podman ps -a --filter label=io.codex.discord.v6=1 --format '{{.Names}}' | while IFS= read -r name; do
-  [[ $name =~ ^codex-v6-[0-9]+-[0-9]+$ ]] && podman rm -f --ignore "$name" >/dev/null || true
+  [[ $name =~ ^codex-v6-[0-9]+-[0-9]+$ ]] || continue
+  [[ -z $target || $name == "$target" ]] || continue
+  if [[ ${1:-} == --stale ]]; then
+    mkdir -p -m 700 locks
+    (
+      flock -n 9 || exit 0
+      podman rm -f --ignore "$name" >/dev/null
+    ) 9>"locks/$name.lock"
+  else
+    podman rm -f --ignore "$name" >/dev/null || true
+  fi
 done

@@ -90,7 +90,8 @@ class Routing(unittest.TestCase):
             def __init__(self,**kw): pass
             def event(self,f): return f
         d=types.SimpleNamespace(Intents=types.SimpleNamespace(none=lambda:types.SimpleNamespace()),Client=Client,
-            AllowedMentions=types.SimpleNamespace(none=lambda:None),HTTPException=Exception)
+            AllowedMentions=types.SimpleNamespace(none=lambda:None),HTTPException=Exception,
+            Forbidden=type('Forbidden',(Exception,),{}),NotFound=type('NotFound',(Exception,),{}))
         math=types.SimpleNamespace(send_text=AsyncMock(),send_answer=AsyncMock())
         spec=importlib.util.spec_from_file_location('offline_bot',Path(__file__).resolve().parent.parent/'bridge'/'bot.py')
         b=importlib.util.module_from_spec(spec)
@@ -126,7 +127,7 @@ class Routing(unittest.TestCase):
 
 
     def message(self, *, uid=123, channel=2, content='<@777> test', mentions=True):
-        return types.SimpleNamespace(guild=types.SimpleNamespace(id=1),
+        return types.SimpleNamespace(id=345,guild=types.SimpleNamespace(id=1),
             channel=types.SimpleNamespace(id=channel),
             author=types.SimpleNamespace(id=uid,bot=False), webhook_id=None,
             content=content, mentions=[types.SimpleNamespace(id=777,display_name='Codex')] if mentions else [],

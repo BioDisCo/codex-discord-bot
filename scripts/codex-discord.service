@@ -6,9 +6,10 @@ After=network-online.target
 Type=simple
 WorkingDirectory=%h/discord-bot
 EnvironmentFile=%h/discord-bot/bot.env
+ExecStartPre=%h/discord-bot/v6/cleanup-v6 --stale
 ExecStart=%h/discord-bot/.venv/bin/python %h/discord-bot/v6/bot.py
-ExecStopPost=-%h/discord-bot/v6/cleanup-v6
-Restart=on-failure
+ExecStopPost=-%h/discord-bot/v6/cleanup-v6 --stale
+Restart=always
 RestartSec=10
 UMask=0077
 

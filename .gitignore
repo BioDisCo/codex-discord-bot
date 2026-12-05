@@ -15,6 +15,7 @@ state/
 workspace/
 workspaces/
 meta/
+pending-turns/
 verified/
 locks/
 *.lock
