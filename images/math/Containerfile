@@ -1,0 +1,11 @@
+FROM docker.io/library/node:22-bookworm-slim
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install --omit=dev --ignore-scripts --no-audit --no-fund mathjax-full@3.2.2 sharp@0.34.5 \
+    && npm cache clean --force
+COPY render.js /app/render.js
+RUN chmod 0644 /app/render.js
+ENV HOME=/tmp NODE_ENV=production
+USER 65534:65534
+ENTRYPOINT ["node", "--max-old-space-size=160", "/app/render.js"]

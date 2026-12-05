@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $(id -u) == 0 ]]; then echo 'Rootless use only.' >&2; exit 1; fi
+# A unique name allows reliable cancellation without touching the Codex container.
+[[ $# == 1 && "$1" =~ ^codex-math-[a-f0-9]{16}$ ]] || exit 2
+exec podman run --rm --pull=never --name "$1" -i \
+    --network=none --http-proxy=false --read-only --cap-drop=ALL \
+    --security-opt=no-new-privileges --pids-limit=64 --memory=384m \
+    --cpus=1 --log-driver=none --user=65534:65534 \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777 \
+    localhost/codex-discord-math:3.1

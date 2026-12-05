@@ -1,0 +1,70 @@
+# Do not replace this with workspace-write or danger-full-access.
+approval_policy = "never"
+default_permissions = "discord-research"
+cli_auth_credentials_store = "file"
+web_search = "live"
+check_for_update_on_startup = false
+
+[features]
+memories = false
+apps = false
+plugins = false
+remote_plugin = false
+browser_use = false
+browser_use_external = false
+computer_use = false
+image_generation = false
+view_image = false
+shell_tool = true
+code_mode_host = true
+multi_agent_v2 = false
+goals = false
+hooks = false
+shell_snapshot = false
+skill_mcp_dependency_install = false
+
+[agents]
+enabled = false
+
+[memories]
+use_memories = false
+generate_memories = false
+
+[apps._default]
+enabled = false
+
+[plugins._default]
+enabled = false
+
+[skills.bundled]
+enabled = false
+
+[projects."/workspace"]
+trust_level = "untrusted"
+
+[shell_environment_policy]
+inherit = "none"
+[shell_environment_policy.set]
+HOME = "/workspace"
+PATH = "/workspace/.local/bin:/usr/local/bin:/usr/bin:/bin"
+TMPDIR = "/tmp"
+XDG_CACHE_HOME = "/workspace/.cache"
+XDG_CONFIG_HOME = "/workspace/.config"
+PIP_CACHE_DIR = "/workspace/.cache/pip"
+OPENBLAS_NUM_THREADS = "1"
+OMP_NUM_THREADS = "1"
+
+# Positive allowlist; /state itself is deliberately NOT mounted in tool sandbox.
+# The arg0 aliases must remain readable for nested Bubblewrap to start.
+[permissions.discord-research.filesystem]
+":minimal" = "read"
+"/usr/local" = "read"
+"/etc" = "read"
+"/opt" = "read"
+"/workspace" = "write"
+"/tmp" = "write"
+"/state/tmp/arg0-linux" = "read"
+"/proc" = "deny"
+
+[permissions.discord-research.network]
+enabled = true

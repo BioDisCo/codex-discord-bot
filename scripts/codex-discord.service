@@ -1,0 +1,16 @@
+[Unit]
+Description=Codex Discord research bridge
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/discord-bot
+EnvironmentFile=%h/discord-bot/bot.env
+ExecStart=%h/discord-bot/.venv/bin/python %h/discord-bot/v6/bot.py
+ExecStopPost=-%h/discord-bot/v6/cleanup-v6
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=default.target

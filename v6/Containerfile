@@ -1,0 +1,16 @@
+ARG RESEARCH_IMAGE=localhost/codex-research-shell:5
+FROM localhost/codex-discord:local AS codex
+FROM ${RESEARCH_IMAGE}
+USER 0:0
+COPY --from=codex /usr/local/ /usr/local/
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap openssh-client tini \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /state /workspace \
+    && chmod 0755 /state /workspace \
+    && codex --version \
+    && p=$(find /usr/local/lib/node_modules/@openai/codex -type f -name codex-code-mode-host -print -quit) \
+    && test -n "$p" && test -x "$p" \
+    && ln -sf "$p" /usr/local/bin/codex-code-mode-host
+ENV CODEX_HOME=/state HOME=/state TMPDIR=/tmp
+WORKDIR /workspace
+ENTRYPOINT ["/usr/bin/tini","--","codex"]

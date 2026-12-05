@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+[[ $(id -u) != 0 && $(id -un) == codex ]] || { echo 'Run as codex (rootless).' >&2; exit 1; }
+[[ $# == 3 ]] || { echo 'Usage: run-channel {app|login|status|probe|stop} GUILD CHANNEL' >&2; exit 2; }
+action=$1; guild=$2; channel=$3
+[[ $guild =~ ^[0-9]{1,20}$ && $channel =~ ^[0-9]{1,20}$ ]] || exit 2
+name="codex-v6-$guild-$channel"
+# Do not use shared auth volumes, host directories, host networking, or Podman sockets.
+if [[ $action == stop ]]; then exec podman rm -f --ignore "$name"; fi
+[[ $action =~ ^(app|login|status|probe)$ ]] || exit 2
+# This marker is produced by a root-managed nftables service, not by the bot.
+[[ -f /run/codex-v6-egress.ready && $(stat -c %u /run/codex-v6-egress.ready) == 0 ]] || { echo 'Install/start codex-v6-egress.service first.' >&2; exit 1; }
+# Use a host-side lock so login/probe and an app-server cannot use the same state concurrently.
+mkdir -p -m 700 locks
+exec 9>"locks/$name.lock"
+flock -n 9 || { echo 'Channel already in use; stop its app-server first.' >&2; exit 1; }
+image=localhost/codex-channel:6
+mem=${V6_MEMORY:-2g}; cpus=${V6_CPUS:-2}
+[[ $mem =~ ^[1-9][0-9]*[mg]$ && $cpus =~ ^[1-9][0-9]*$ ]] || exit 2
+for volume in "$name-state" "$name-work"; do
+  podman volume exists "$volume" || podman volume create "$volume" >/dev/null
+done
+# Podman may otherwise inherit proxy settings or expose host credentials.
+flags=(-i --rm --pull=never --name "$name" --userns=keep-id --user "$(id -u):$(id -g)"
+       --label io.codex.discord.v6=1 --read-only --cap-drop=ALL --security-opt=no-new-privileges
+       --network=slirp4netns:allow_host_loopback=false,enable_ipv6=false --http-proxy=false
+       --dns=1.1.1.1 --dns=9.9.9.9 --pids-limit=256 --memory="$mem" --cpus="$cpus"
+       --log-driver=none --tmpfs /tmp:rw,nosuid,nodev,size=512m
+       -v "$name-state:/state:rw,U" -v "$name-work:/workspace:rw,U"
+       -v "$PWD/config.toml:/state/config.toml:ro,Z")
+# Avoid TTY for app-server; it speaks newline-delimited JSON on stdin/stdout.
+case "$action" in
+ app) exec podman run "${flags[@]}" "$image" app-server --listen stdio:// ;;
+ login) exec podman run "${flags[@]}" "$image" login --device-auth ;;
+ status) exec podman run "${flags[@]}" "$image" login status ;;
+ probe)
+  # Outer check creates a nonsecret canary in the real state volume and verifies
+  # the auth file exists, then exercises the exact inner permission profile.
+  podman run "${flags[@]}" --entrypoint /bin/sh "$image" -ec '
+    umask 077; printf test >/state/v6-canary
+    if test -f /state/auth.json; then echo AUTH_PRESENT; else echo NO_AUTH_FILE; fi
+    test -w /workspace
+  '
+  podman run "${flags[@]}" "$image" sandbox -P discord-research -- /bin/sh -ec '
+    test "$(id -u)" != 0
+    test ! -r /state/v6-canary
+    test ! -r /state/auth.json
+    test ! -r /proc/1/root/state/v6-canary
+    test ! -r /proc/1/environ
+    test ! -e /run/podman/podman.sock
+    test ! -e /home/codex/discord-bot/bot.env
+    test -z "${DISCORD_BOT_TOKEN:-}${OPENAI_API_KEY:-}${SSH_AUTH_SOCK:-}"
+    test ! -w /usr/local
+    printf ok > /workspace/.v6-probe
+    test "$(cat /workspace/.v6-probe)" = ok
+    rm /workspace/.v6-probe
+    python3 -c "import numpy, scipy, networkx, sympy; assert numpy.dot([1,2],[3,4]) == 11"
+    curl --fail --silent --show-error --max-time 20 https://example.com/ >/dev/null
+    # TEST-NET is explicitly blocked by the host egress policy.
+    if curl --silent --max-time 4 http://192.0.2.1/ >/dev/null; then exit 1; fi
+    echo SANDBOX_PASS
+  '
+  ;;
+esac

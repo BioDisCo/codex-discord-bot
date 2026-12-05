@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+podman ps -a --filter label=io.codex.discord.v6=1 --format '{{.Names}}' | while IFS= read -r name; do
+  [[ $name =~ ^codex-v6-[0-9]+-[0-9]+$ ]] && podman rm -f --ignore "$name" >/dev/null || true
+done
