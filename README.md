@@ -87,7 +87,7 @@ codex-discord status
 codex-discord logs
 ```
 
-Enroll threads explicitly using their own URLs. Removing a channel revokes access without deleting its research files or conversation. The default invocation policy is owner-only. If your account or workspace arrangement permits shared invocation, use `codex-discord invokers all`; `invokers owner` restores owner-only access. The software does not grant account-sharing rights.
+Enroll threads explicitly using their own URLs. Removing a channel revokes access without deleting its research files or conversation. New installations use `all`: any human participant in an explicitly enrolled discussion can invoke Codex. Before enrolling a channel, run `codex-discord invokers owner` if you want owner-only invocation or your account does not permit shared use. Use `codex-discord invokers all` to enable collaborative invocation again. Updates preserve the existing invocation policy. The software does not grant account-sharing rights.
 
 Update from a trusted checkout while no work is active:
 

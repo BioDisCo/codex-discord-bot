@@ -47,7 +47,8 @@ def load(base=BASE, require=True):
     except FileNotFoundError:
         if require:
             raise
-        return 'owner', frozenset()
+        # Fresh configuration: enrollment is explicit, invocation is collaborative.
+        return 'all', frozenset()
 
 
 def current(base=BASE):

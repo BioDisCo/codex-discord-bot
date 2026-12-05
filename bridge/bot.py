@@ -188,9 +188,20 @@ async def on_ready():
 
 @client.event
 async def on_message(m):
-    if not allowed(m): return
+    if m.guild is None or m.author.bot or m.webhook_id: return
     k=key(m); name=cmd(m.content); arg=m.content.strip().partition(' ')[2].strip(); j=active.get(k)
-    mention=client.user is not None and client.user in m.mentions
+    # Gateway mentions can be Member or User objects. Compare snowflake IDs,
+    # not object equality. A plain-text @name is not a real bot mention.
+    bot_id=client.user.id if client.user is not None else None
+    mention=bot_id is not None and any(u.id==bot_id for u in m.mentions)
+    raw_mention=bot_id is not None and bot_id in m.raw_mentions
+    invokers, keys=current_access(BASE)
+    authorized=k in keys and (m.author.id==OWNER or invokers=='all')
+    if mention or raw_mention or name in CONTROL:
+        logging.info('Discord routing: guild=%s channel=%s owner=%s policy=%s allowed_channel=%s authorized=%s mention=%s raw_mention=%s command=%s',
+                     *k, m.author.id==OWNER, invokers, k in keys, authorized,
+                     mention, raw_mention, name if name in CONTROL else '-')
+    if not authorized: return
     if name in ('!jobs','!status'): await status(m,j); return
     if name=='!help':
         await send_text(m.channel,'Mention Codex or use `!research …` to start work. Mention again or use `!steer …` during work. `!status` shows progress; `!stop` interrupts. `!files PATH` retrieves a file from this workspace. `!settings`, `!model sol|astra`, `!effort none|low|medium|high|xhigh`, `!math on|off`, `!new` (owner resets conversation, not files).'); return

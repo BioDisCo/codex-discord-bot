@@ -28,9 +28,18 @@ class Access(unittest.TestCase):
         access.change(self.base,'add',(1,2)); self.assertTrue(access.permitted((1,2),999,999,self.base))
         access.change(self.base,'remove',(1,2)); self.assertFalse(access.permitted((1,2),999,999,self.base))
     def test_invoker_switch(self):
-        access.change(self.base,'add',(1,2)); self.assertFalse(access.permitted((1,2),123,999,self.base))
-        access.change(self.base,'invokers','all'); self.assertTrue(access.permitted((1,2),123,999,self.base))
+        access.change(self.base,'add',(1,2)); self.assertTrue(access.permitted((1,2),123,999,self.base))
         access.change(self.base,'invokers','owner'); self.assertFalse(access.permitted((1,2),123,999,self.base))
+        access.change(self.base,'invokers','all'); self.assertTrue(access.permitted((1,2),123,999,self.base))
+    def test_default_and_explicit_policy_preservation(self):
+        self.assertEqual(access.load(self.base),('all',frozenset()))
+        self.assertFalse(access.permitted((1,2),123,999,self.base))
+        access.change(self.base,'add',(1,2))
+        self.assertTrue(access.permitted((1,2),123,999,self.base))
+        access.change(self.base,'invokers','owner')
+        access.change(self.base,'init')
+        self.assertEqual(access.load(self.base),('owner',frozenset({(1,2)})))
+        self.assertFalse(access.permitted((1,2),123,999,self.base))
     def test_invalid_fails_closed(self):
         access.change(self.base,'add',(1,2)); (self.base/'channels.json').write_text('broken')
         self.assertFalse(access.permitted((1,2),999,999,self.base))
@@ -41,7 +50,7 @@ class Access(unittest.TestCase):
             with self.assertRaises(ValueError): access.parse_url(u)
     def test_repeated_add_is_idempotent(self):
         access.change(self.base,'add',(1,2)); access.change(self.base,'add',(1,2))
-        self.assertEqual(access.load(self.base),('owner',frozenset({(1,2)})))
+        self.assertEqual(access.load(self.base),('all',frozenset({(1,2)})))
 
 
 class Enrollment(unittest.TestCase):
@@ -114,6 +123,62 @@ class Routing(unittest.TestCase):
             access.change(base,'remove',(1,2)); self.assertFalse(b.allowed(m))
             access.change(base,'add',(1,2)); self.assertTrue(b.allowed(m))
             m.author.bot=True; self.assertFalse(b.allowed(m)); m.author.bot=False; m.webhook_id=42; self.assertFalse(b.allowed(m))
+
+
+    def message(self, *, uid=123, channel=2, content='<@777> test', mentions=True):
+        return types.SimpleNamespace(guild=types.SimpleNamespace(id=1),
+            channel=types.SimpleNamespace(id=channel),
+            author=types.SimpleNamespace(id=uid,bot=False), webhook_id=None,
+            content=content, mentions=[types.SimpleNamespace(id=777,display_name='Codex')] if mentions else [],
+            raw_mentions=[777] if '<@777>' in content else [])
+
+    def test_nonowner_mention_with_member_object(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base=Path(temp); access.change(base,'init'); access.change(base,'add',(1,2)); access.change(base,'invokers','all')
+            b,_=self.load_bot(); b.BASE=base; b.client.user=types.SimpleNamespace(id=777)
+            b.run_job=AsyncMock(); b.is_verified=lambda k: True
+            m=self.message()
+            self.assertNotEqual(b.client.user,m.mentions[0])
+            async def check():
+                await b.on_message(m)
+                await b.active[(1,2)].task
+            asyncio.run(check())
+            b.run_job.assert_awaited_once()
+            self.assertEqual(b.run_job.await_args.args[1].owner,123)
+
+    def test_nonowner_rejected_in_owner_mode(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base=Path(temp); access.change(base,'init'); access.change(base,'add',(1,2)); access.change(base,'invokers','owner')
+            b,_=self.load_bot(); b.BASE=base; b.client.user=types.SimpleNamespace(id=777)
+            b.run_job=AsyncMock(); b.is_verified=lambda k: True
+            with self.assertLogs(level='INFO') as logs:
+                asyncio.run(b.on_message(self.message()))
+            self.assertIn('authorized=False',' '.join(logs.output))
+            b.run_job.assert_not_awaited()
+
+    def test_nonowner_settings_and_plain_text(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base=Path(temp); access.change(base,'init'); access.change(base,'add',(1,2)); access.change(base,'invokers','all')
+            b,_=self.load_bot(); b.BASE=base; b.client.user=types.SimpleNamespace(id=777)
+            b.is_verified=lambda k: True; b.read_state=lambda k: {'model':'sol','effort':'medium','math':True}
+            b.run_job=AsyncMock(); b.send_text=AsyncMock()
+            asyncio.run(b.on_message(self.message(content='!settings',mentions=False)))
+            b.send_text.assert_awaited_once()
+            self.assertIn('verified: True',b.send_text.await_args.args[1])
+            with patch.object(b.logging,'info') as log:
+                asyncio.run(b.on_message(self.message(content='@Codex test',mentions=False)))
+                log.assert_not_called()
+            b.run_job.assert_not_awaited()
+
+    def test_unauthorized_channel_stays_blocked(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base=Path(temp); access.change(base,'init'); access.change(base,'add',(1,2)); access.change(base,'invokers','all')
+            b,_=self.load_bot(); b.BASE=base; b.client.user=types.SimpleNamespace(id=777)
+            b.run_job=AsyncMock(); b.is_verified=lambda k: True
+            with self.assertLogs(level='INFO') as logs:
+                asyncio.run(b.on_message(self.message(channel=3)))
+            self.assertIn('allowed_channel=False',' '.join(logs.output))
+            b.run_job.assert_not_awaited()
 
 
 if __name__=='__main__': unittest.main()

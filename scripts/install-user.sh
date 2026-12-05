@@ -26,7 +26,13 @@ if [[ "$MODE" == fresh ]]; then
     python3 -m venv "$DEST/.venv"
     "$DEST/.venv/bin/pip" install -r "$SRC/requirements.txt"
     install -m 600 "$SRC/bot.env.example" "$DEST/bot.env"
-    printf '{"invokers":"owner","channels":[]}\n' > "$DEST/channels.json"
+    # Use the same initialization path as the access utility.
+    PYTHONPATH="$SRC" PYTHONDONTWRITEBYTECODE=1 python3 - "$DEST" <<'INIT'
+from pathlib import Path
+import sys
+import access
+access.change(Path(sys.argv[1]), 'init')
+INIT
     install -m 700 "$SRC/images/math/run-math" "$DEST/run-math"
     for f in config.toml appserver.py; do install -m 600 "$SRC/bridge/$f" "$DEST/v6/$f"; done
     install -m 700 "$SRC/bridge/run-channel" "$DEST/v6/run-channel"
