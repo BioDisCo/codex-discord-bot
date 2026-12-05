@@ -11,7 +11,7 @@ if [[ -f /home/codex/discord-bot/v6/appserver.py ]]; then
     [[ -f /run/codex-v6-egress.ready ]] && systemctl is-active --quiet codex-v6-egress.service || { echo 'Existing egress guard not active. Repair it before upgrading.' >&2; exit 1; }
 else
     MODE=fresh
-    [[ ! -e /home/codex/discord-bot/bot.env ]] || { echo 'Existing pre-v6 deployment: migrate to v6 first; refusing overwrite.' >&2; exit 1; }
+    [[ ! -e /home/codex/discord-bot/bot.env ]] || { echo 'Unrecognized existing installation; refusing to overwrite its configuration.' >&2; exit 1; }
     apt-get update
     apt-get install -y podman slirp4netns uidmap fuse-overlayfs dbus-user-session python3-venv nftables curl git unzip sudo
     if ! id codex >/dev/null 2>&1; then adduser --disabled-password --gecos '' codex; fi
@@ -30,7 +30,7 @@ systemctl start "user@$uid.service"
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 chmod 755 "$stage"
-for path in access.py requirements.txt README.md bot.env.example v6 images scripts; do
+for path in access.py requirements.txt README.md SECURITY.md docs bot.env.example bridge tests images scripts; do
     cp -R -- "$SRC/$path" "$stage/"
 done
 chmod -R a+rX "$stage"
@@ -39,8 +39,7 @@ sudo -H -u codex env XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="
 install -m 755 "$stage/scripts/codex-discord" /usr/local/bin/codex-discord
 if [[ "$MODE" == fresh ]]; then
     bash "$stage/scripts/install-egress.sh"
-    echo 'Fill /home/codex/discord-bot/bot.env as codex, then use sudo codex-discord add CHANNEL_URL.'
-    echo 'After verification: sudo systemctl --user --machine=codex@.host enable --now codex-discord.service'
+    echo 'Configure bot.env, add a channel, and run sudo codex-discord start. See README.md.'
 else
     systemctl --user --machine=codex@.host enable --now codex-discord.service
     echo 'Upgrade complete. Use sudo codex-discord list.'

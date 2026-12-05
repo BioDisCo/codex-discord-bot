@@ -8,8 +8,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: PYTHONPATH="$PWD:$PWD/v6" python -m unittest discover -s v6 -p 'test_*.py' -v
+      - run: PYTHONPATH="$PWD:$PWD/bridge" python -m unittest discover -s tests -p 'test_*.py' -v
       - run: |
-          for script in install.sh scripts/install-user.sh scripts/install-egress.sh scripts/codex-discord v6/run-channel v6/cleanup-v6 images/math/run-math; do
+          for script in install.sh scripts/install-user.sh scripts/install-egress.sh scripts/codex-discord bridge/run-channel bridge/cleanup images/math/run-math; do
             bash -n "$script"
           done

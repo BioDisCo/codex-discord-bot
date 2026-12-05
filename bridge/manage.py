@@ -6,8 +6,6 @@ import fcntl
 import os
 from pathlib import Path
 import subprocess
-import shutil
-import tempfile
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -32,7 +30,7 @@ def add_channel(key):
         status = run_channel('status', key, capture=True)
         if status.returncode != 0 or 'Logged in using ChatGPT' not in ((status.stdout or '') + (status.stderr or '')):
             if not sys.stdin.isatty():
-                raise RuntimeError('Interactive device login needed; run this command in an SSH terminal.')
+                raise RuntimeError('Interactive device login needed; run this command in an interactive terminal.')
             verified_path(key).unlink(missing_ok=True)
             if run_channel('login', key).returncode:
                 raise RuntimeError('Device login failed; channel not added.')
@@ -47,25 +45,6 @@ def url(key):
     return f'https://discord.com/channels/{key[0]}/{key[1]}'
 
 
-LEGACY = ('bot.py','run-codex','run-shell','run-fetch','research.py','jobs.py',
-          'fetch_public.py','cleanup-research','research-build','config.toml',
-          'init.sh','codex-discord.service')
-
-
-def archive_legacy():
-    # Only known obsolete code. Never touch bot.env, channels.json, v6,
-    # .venv, user files, or Podman images/volumes. Keep reversible backup.
-    candidates = [BASE / name for name in LEGACY if (BASE / name).exists() or (BASE / name).is_symlink()]
-    if not candidates:
-        print('No legacy files to archive.')
-        return
-    dest = Path(tempfile.mkdtemp(prefix='legacy-', dir=BASE))
-    for path in candidates:
-        shutil.move(str(path), str(dest / path.name))
-    print('Archived obsolete v1–v5 files in:', dest)
-    print('No research workspace, OAuth login or Podman volume was removed.')
-
-
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, prog='codex-discord')
     sub = p.add_subparsers(dest='action', required=True)
@@ -73,7 +52,6 @@ def main(argv=None):
         sp = sub.add_parser(name, help='Authenticate, verify and allow a discussion' if name == 'add' else 'Revoke access; preserve workspace and login')
         sp.add_argument('url')
     sub.add_parser('list', help='List channels and verification status')
-    sub.add_parser('archive-legacy', help='Move unused pre-v6 files into a private backup')
     s = sub.add_parser('invokers', help='Configure who can invoke Codex')
     s.add_argument('mode', choices=('owner','all'))
     a = p.parse_args(argv)
@@ -88,8 +66,6 @@ def main(argv=None):
             k = parse_url(a.url)
             change(BASE, 'remove', k)
             print('Revoked:', url(k), '(workspace and login kept; running work will be stopped)')
-        elif a.action == 'archive-legacy':
-            archive_legacy()
         elif a.action == 'invokers':
             change(BASE, 'invokers', a.mode)
             print('Invokers:', a.mode)

@@ -1,0 +1,24 @@
+# Security model
+
+Codex Discord Bot executes model-generated commands and accepts input from Discord and the web. Run it on a dedicated Linux machine or VM, using a trusted source checkout and a dedicated unprivileged `codex` account. Restrict participation to trusted collaborators and explicitly enrolled discussions.
+
+## Isolation boundaries
+
+- Each enrolled channel or thread has its own rootless Podman container, writable `/workspace` volume, and separate Codex state and login volume. Containers are started on demand. No host home, SSH agent, Discord token, or Podman socket is mounted into them.
+- The container root filesystem is read-only, Linux capabilities are dropped, privilege escalation is disabled, and CPU, memory, process and temporary-storage limits apply.
+- Codex's native Bubblewrap permission profile further restricts command execution. It does not expose `/state` to tools except for the narrow helper path required by the sandbox. Approval escalation is denied; local memories, apps, plugins and subagents are disabled.
+- A root-managed nftables service restricts outbound traffic by the dedicated account's host UID. It rejects private, local, link-local and reserved IPv4 destinations and IPv6, except for a narrow local DNS allowance. Public IPv4 internet access is allowed. The installer checks that actual rootless-container traffic reaches the rejection rule. Incoming SSH rules are not modified.
+- Each channel must pass live verification before enrollment. The probes check the existence and inaccessibility of the authentication file, a nonsecret canary, workspace writes, Python, public HTTPS and actual native shell/web-search events. Do not bypass these checks or substitute an unrestricted sandbox. The stored verification fingerprint covers the configuration, launcher and app-server client; it is not a full attestation of the image, firewall or host. Reverify after changes to any isolation boundary.
+- Artifact export is limited to the originating workspace. The bridge rejects path traversal, symlinks, nonregular files and conventional credential paths; this is not a scanner for arbitrary secrets in files.
+
+## Residual risks
+
+These controls are targeted checks and containment measures, not a complete security audit or a proof of isolation. In particular:
+
+- Public internet access means commands can upload data. Prompt injection in webpages, packages or collaborator messages, malicious software, abusive traffic, and unintended disclosure of research material remain possible. Do not put secrets in research workspaces or install untrusted code.
+- Separate local Codex state and disabled memories do not establish that server-side personalization is absent. Use a separate appropriately authorized account for shared work where necessary, and test with disposable privacy canaries before automatic publication.
+- A local firewall cannot identify every sensitive service with a public address. Unusual routing, network configuration, kernel or container bugs, and resource exhaustion require additional assessment. Persistent volumes have no hard disk quota.
+- Discord messages, uploaded files and model answers are visible to the authorized channel and may be processed by external services. Automatic publication is not subject to human approval. Set `PUBLISH_MODE=review` if review is required.
+- A ChatGPT subscription does not automatically authorize other people to use that account. Only enable all-member invocation when the provider's account or workspace arrangement allows it.
+
+Do not commit `bot.env`, channel configuration, OAuth state, logs, verification records, backups or exported volumes. Review staged changes before publishing. Report security issues privately to the repository maintainers rather than publishing credentials or exploitable details in an issue.

@@ -6,7 +6,7 @@ cd /
 uid=$(id -u codex)
 command -v nft >/dev/null || { echo 'Install nftables first (sudo apt install nftables).'; exit 1; }
 # No changes to INPUT or SSH. All rules are scoped to the codex Linux account.
-# The dedicated slirp4netns process must use that host UID; verify counters on VPS.
+# The dedicated slirp4netns process must use that host UID; verify counters on the host.
 install -d -m 755 /etc/codex-v6
 cat > /etc/codex-v6/egress.nft <<RULES
 table inet codex_v6 {
@@ -39,7 +39,7 @@ SCRIPT
 chmod 755 /usr/local/sbin/codex-v6-egress
 cat > /etc/systemd/system/codex-v6-egress.service <<UNIT
 [Unit]
-Description=Private-network egress restriction for Codex VPS account
+Description=Private-network egress restriction for Codex account
 After=nftables.service
 Before=user@$uid.service
 PartOf=nftables.service
@@ -75,11 +75,11 @@ except OSError:
     sys.exit(0)
 sys.exit(1)'; then
   systemctl disable --now codex-v6-egress.service
-  echo 'Egress probe failed; v6 activation blocked.' >&2; exit 1
+  echo 'Egress probe failed; activation blocked.' >&2; exit 1
 fi
 after=$(count_packets)
 if (( after <= before )); then
   systemctl disable --now codex-v6-egress.service
-  echo 'No firewall counter increment from rootless probe. Do not enable v6.' >&2; exit 1
+  echo 'No firewall counter increment from rootless probe. Do not start the bot.' >&2; exit 1
 fi
 echo 'PASS: rootless Podman traffic matched the host egress rejection rule.'

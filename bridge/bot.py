@@ -6,6 +6,12 @@ BASE=HERE.parent
 sys.path.insert(0,str(BASE))
 import discord
 from access import load as load_access, current as current_access, permitted
+# Stable public environment names; map to the launcher's existing internal keys.
+# Retain compatibility with installed configurations and verified launcher bytes.
+for _setting in ('MEMORY', 'CPUS'):
+    _value = os.environ.get('CODEX_DISCORD_' + _setting)
+    if _value is not None:
+        os.environ['V6_' + _setting] = _value
 from appserver import AppServer, MODELS, EFFORTS, atomic_json, read_state, state_path, verified_path, is_verified, RpcError
 from math_render import send_text, send_answer
 from artifact_export import send_with_artifacts, send_requested_file
@@ -14,10 +20,10 @@ OWNER=int(os.environ['DISCORD_OWNER_ID'])
 TOKEN=os.environ['DISCORD_BOT_TOKEN']
 MODE=os.environ.get('PUBLISH_MODE','auto')
 if MODE not in ('auto','review'): raise ValueError('Invalid publication mode')
-MAX_ACTIVE=int(os.environ.get('V6_MAX_ACTIVE','1'))
-MAX_LIVE=int(os.environ.get('V6_MAX_LIVE','2'))
-IDLE=int(os.environ.get('V6_IDLE_SECONDS','0'))
-if not 1<=MAX_ACTIVE<=MAX_LIVE<=32 or IDLE<0: raise ValueError('Invalid v6 concurrency limits')
+MAX_ACTIVE=int(os.environ.get('CODEX_DISCORD_MAX_ACTIVE', os.environ.get('V6_MAX_ACTIVE','1')))
+MAX_LIVE=int(os.environ.get('CODEX_DISCORD_MAX_LIVE', os.environ.get('V6_MAX_LIVE','2')))
+IDLE=int(os.environ.get('CODEX_DISCORD_IDLE_SECONDS', os.environ.get('V6_IDLE_SECONDS','0')))
+if not 1<=MAX_ACTIVE<=MAX_LIVE<=32 or IDLE<0: raise ValueError('Invalid concurrency limits')
 load_access(BASE, require=True)  # Reject invalid configuration at startup.
 intents=discord.Intents.none(); intents.guilds=True; intents.guild_messages=True; intents.message_content=True
 client=discord.Client(intents=intents,allowed_mentions=discord.AllowedMentions.none())
@@ -221,7 +227,7 @@ async def on_message(m):
         return
     if not (mention or name in ('!research','!steer')): return
     if not is_verified(k):
-        await send_text(m.channel,'This discussion needs its own device login and sandbox verification. Ask the administrator to run `sudo codex-discord add CHANNEL_URL` on the VPS.'); return
+        await send_text(m.channel,'This discussion needs its own device login and sandbox verification. Ask the administrator to run `sudo codex-discord add CHANNEL_URL` on the bot host.'); return
     if throttled(m.author.id): await send_text(m.channel,'Please wait 20 seconds between requests.'); return
     if j:
         async with j.steering:

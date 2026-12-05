@@ -1,4 +1,4 @@
-"""Existing v3.1 Discord math presentation, reused unchanged."""
+"""Render mathematical notation for Discord messages."""
 import asyncio, io, re, secrets, json, os, pathlib, signal, logging
 import discord
 BASE = pathlib.Path(__file__).resolve().parent.parent

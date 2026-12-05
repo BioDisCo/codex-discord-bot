@@ -73,30 +73,41 @@ class Enrollment(unittest.TestCase):
         with patch.object(manage,'is_verified',return_value=False), patch.object(manage,'run_channel',return_value=status), patch.object(manage,'verify',new_callable=AsyncMock):
             with self.assertRaises(RuntimeError): manage.add_channel((1,2))
         self.assertNotIn((1,2),access.load(self.base)[1])
-    def test_archive_legacy_only(self):
-        for name in ('bot.py','run-codex','bot.env','channels.json.keep','unrelated.lean'):
-            (self.base/name).write_text('placeholder')
-        (self.base/'v6').mkdir(); manage.archive_legacy()
-        backups=list(self.base.glob('legacy-*')); self.assertEqual(len(backups),1)
-        self.assertTrue((backups[0]/'bot.py').is_file()); self.assertTrue((backups[0]/'run-codex').is_file())
-        for name in ('bot.env','channels.json','channels.json.keep','unrelated.lean','v6'):
-            self.assertTrue((self.base/name).exists())
 
 
 class Routing(unittest.TestCase):
+    def load_bot(self, environ=None):
+        class Client:
+            def __init__(self,**kw): pass
+            def event(self,f): return f
+        d=types.SimpleNamespace(Intents=types.SimpleNamespace(none=lambda:types.SimpleNamespace()),Client=Client,
+            AllowedMentions=types.SimpleNamespace(none=lambda:None),HTTPException=Exception)
+        math=types.SimpleNamespace(send_text=AsyncMock(),send_answer=AsyncMock())
+        spec=importlib.util.spec_from_file_location('offline_bot',Path(__file__).resolve().parent.parent/'bridge'/'bot.py')
+        b=importlib.util.module_from_spec(spec)
+        env={'DISCORD_OWNER_ID':'999','DISCORD_BOT_TOKEN':'offline-test'}
+        env.update(environ or {})
+        with patch.dict(sys.modules,{'discord':d,'math_render':math,'offline_bot':b}), patch.dict(os.environ,env,clear=True), patch.object(access,'load',return_value=('all',frozenset({(1,2)}))):
+            spec.loader.exec_module(b)
+            effective=dict(os.environ)
+        return b,effective
+
+    def test_public_resource_limits_override_old_names(self):
+        b,env=self.load_bot({'CODEX_DISCORD_MAX_ACTIVE':'3','CODEX_DISCORD_MAX_LIVE':'4',
+            'CODEX_DISCORD_MEMORY':'8g','CODEX_DISCORD_CPUS':'4','CODEX_DISCORD_IDLE_SECONDS':'60',
+            'V6_MAX_ACTIVE':'1','V6_MAX_LIVE':'2','V6_MEMORY':'2g','V6_CPUS':'2','V6_IDLE_SECONDS':'0'})
+        self.assertEqual((b.MAX_ACTIVE,b.MAX_LIVE,b.IDLE),(3,4,60))
+        self.assertEqual((env['V6_MEMORY'],env['V6_CPUS']),('8g','4'))
+
+    def test_existing_resource_settings_still_work(self):
+        b,env=self.load_bot({'V6_MAX_ACTIVE':'2','V6_MAX_LIVE':'4','V6_MEMORY':'6g','V6_CPUS':'3','V6_IDLE_SECONDS':'300'})
+        self.assertEqual((b.MAX_ACTIVE,b.MAX_LIVE,b.IDLE),(2,4,300))
+        self.assertEqual((env['V6_MEMORY'],env['V6_CPUS']),('6g','3'))
+
     def test_routing_reads_current_policy_without_reimport(self):
         with tempfile.TemporaryDirectory() as temp:
             base=Path(temp); access.change(base,'init'); access.change(base,'add',(1,2)); access.change(base,'invokers','all')
-            class Client:
-                def __init__(self,**kw): pass
-                def event(self,f): return f
-            d=types.SimpleNamespace(Intents=types.SimpleNamespace(none=lambda:types.SimpleNamespace()),Client=Client,
-                AllowedMentions=types.SimpleNamespace(none=lambda:None),HTTPException=Exception)
-            math=types.SimpleNamespace(send_text=AsyncMock(),send_answer=AsyncMock())
-            spec=importlib.util.spec_from_file_location('offline_bot',Path(__file__).with_name('bot.py'))
-            b=importlib.util.module_from_spec(spec)
-            with patch.dict(sys.modules,{'discord':d,'math_render':math,'offline_bot':b}), patch.dict(os.environ,{'DISCORD_OWNER_ID':'999','DISCORD_BOT_TOKEN':'offline-test'}), patch.object(access,'load',return_value=('all',frozenset({(1,2)}))):
-                spec.loader.exec_module(b)
+            b,_=self.load_bot()
             b.BASE=base
             m=types.SimpleNamespace(guild=types.SimpleNamespace(id=1),channel=types.SimpleNamespace(id=2),author=types.SimpleNamespace(id=123,bot=False),webhook_id=None)
             self.assertTrue(b.allowed(m)); m.channel.id=3; self.assertFalse(b.allowed(m)); m.channel.id=2

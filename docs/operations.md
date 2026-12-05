@@ -1,0 +1,65 @@
+# Configuration and operations
+
+## Host requirements
+
+The installer targets Debian 13 with systemd, rootless Podman, nftables and public IPv4 connectivity. A dedicated VM or machine is recommended. About 4 GiB RAM is a practical starting point for light use; allow at least 8 GiB and substantial disk space for Lean/Mathlib. These are sizing recommendations, not benchmark results.
+
+The container build pins the Codex CLI to `0.174.0`, and the optional Mathlib image to `v4.36.0`. Models and native tool availability depend on provider entitlements. Treat changes to these pinned dependencies as runtime changes requiring live testing and renewed verification.
+
+## Configuration
+
+The installer creates `/home/codex/discord-bot/bot.env` with mode 0600. See [`bot.env.example`](../bot.env.example). The separate `channels.json` access policy is maintained by `codex-discord`; it is not part of the source checkout. Runtime state and backups must stay outside the Git repository.
+
+| Environment variable | Default | Meaning |
+| --- | --- | --- |
+| `DISCORD_BOT_TOKEN` | Required | Bot token from the Discord Developer Portal. |
+| `DISCORD_OWNER_ID` | Required | Administrator's Discord user ID. |
+| `PUBLISH_MODE` | `auto` | `auto` posts directly; `review` sends drafts privately. |
+| `CODEX_DISCORD_MAX_ACTIVE` | `1` | Concurrent inference turns across all channels. |
+| `CODEX_DISCORD_MAX_LIVE` | `2` | Maximum resident channel containers. |
+| `CODEX_DISCORD_MEMORY` | `2g` | Memory limit per container. Increase for Lean. |
+| `CODEX_DISCORD_CPUS` | `2` | CPU limit per container. |
+| `CODEX_DISCORD_IDLE_SECONDS` | `0` | Idle eviction timeout; zero disables timed eviction. |
+
+The active-turn limit must be at least one and no greater than the resident-container limit (maximum 32). Containers have a 256-PID limit and a 512 MiB temporary filesystem. Idle eviction preserves named volumes. Monitor persistent disk use separately.
+
+Update global settings in `bot.env`, then use `sudo codex-discord restart` when no work is active. The native harness controls turn duration and tool execution; there is no separate per-turn command-count limit.
+
+## Channels and conversations
+
+`sudo codex-discord add CHANNEL_URL` authenticates a workspace when necessary, verifies it and enrolls it. Re-adding an already verified workspace is idempotent. Explicitly enroll every channel or thread you intend to use. The bot must also have the necessary Discord permissions in that server and channel.
+
+Access-policy changes are read live. Removal rejects new requests immediately and cancels work on the next maintenance pass; messages already being uploaded cannot be recalled. Re-enrollment preserves existing files and login state.
+
+The per-channel model, reasoning effort and math setting can be changed by the owner from Discord. Supported reasoning effort names are `none`, `low`, `medium`, `high`, and `xhigh`, subject to provider support. The default is Sol with medium effort. `!new` starts a new native conversation, preserving the workspace.
+
+In review mode, the requester receives a private draft and can type `!publish` or `!discard` in the originating channel. The default automatic mode needs no such commands. Only completed assistant messages are relayed; raw tool logs and internal reasoning are not sent to Discord.
+
+## Files and tools
+
+To share a generated file, have Codex save it under `/workspace` and include a Markdown link such as `![Plot](/workspace/plot.png)` or `[Proof](/workspace/proof.lean)`. The bridge uploads referenced files. `!files plot.png` retrieves an existing file. Attachments are limited to 8 MiB each, 20 MiB and five files per completed assistant message. Incoming Discord attachments are not automatically imported.
+
+Simple inline expressions use Unicode; display equations are rendered in a separate offline math container. Complex inline LaTeX cannot be typeset natively in standard Discord clients.
+
+The agent can download software and install it under writable workspace paths. System-level packages require an administrator image rebuild and renewed verification. The optional initial Lean build uses Mathlib's precompiled cache; it has not been validated end to end by the author.
+
+## Service lifecycle and updates
+
+`sudo codex-discord start` enables and starts the service. `stop` stops it without disabling automatic startup; `restart`, `status` and `logs` provide the corresponding administrative operations. The service survives terminal disconnection and starts at boot.
+
+Files and native conversation pointers survive restarts. Interrupted tasks do **not** automatically resume after a service or machine restart. Use `!research` to resume work from the persisted context, and finish or stop active turns before updating.
+
+From the trusted source checkout, `git pull` followed by `sudo bash install.sh` updates the bridge. The installer runs the offline tests, validates the configuration, preserves the existing login, access policy, volumes and verified runtime files, and restarts the service. It refuses to overwrite an unrecognized installation or unexpectedly modified verified runtime. A private backup of the replaced bridge and service files is printed during an update. Restore those files and service settings to roll back; do not delete the channel volumes.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Bot is silent in a new channel | `sudo codex-discord list`; check enrollment, Message Content Intent and Discord channel permissions. `!settings` tests routing without invoking Codex. |
+| Device login fails | Use an interactive terminal; enable device-code authentication in ChatGPT account settings if required. |
+| A workspace needs verification | Stop its work, remove its authorization, wait for the instance to stop, and run `sudo codex-discord add CHANNEL_URL` again. If a valid marker must be invalidated after an intentional runtime change, use the local verification tool in the deployed bridge directory as the dedicated user before re-enrollment. |
+| Shell or web-search verification fails | Check the local diagnostic and container/firewall configuration. Do not relax isolation to make the probe pass. |
+| No image attachment | Grant Attach Files permission and ask the bot to link a file in `/workspace`, or use `!files PATH`. |
+| A request fails | `sudo codex-discord logs`; the workspace remains available. |
+
+For the threat model and limitations, see [SECURITY.md](../SECURITY.md).
