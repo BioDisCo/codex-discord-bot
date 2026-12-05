@@ -55,7 +55,7 @@ Follow the ChatGPT device-login prompt. Enrollment runs live sandbox, credential
 
 ## Usage
 
-Mention `@Codex` in an enrolled channel. For example:
+Mention `@Codex` in an enrolled channel for anything from a quick question to a sustained research investigation. Codex adapts its work to the request and posts meaningful progress during longer tasks. No special research command is necessary. For example:
 
 > @Codex Plot y = sin(x) and attach the PNG.
 
@@ -63,8 +63,7 @@ Mention `@Codex` in an enrolled channel. For example:
 
 | Discord command | Action |
 | --- | --- |
-| `@Codex …` | Start a conversation turn or steer an active turn. |
-| `!research …` | Start a longer investigation with progress updates. |
+| `@Codex …` | Ask a question, delegate an investigation, or steer an active turn. |
 | `!steer …` | Redirect ongoing work. |
 | `!status` / `!stop` | Inspect progress / interrupt and cancel automatic recovery. |
 | `!resume` | Retry an interrupted request if automatic recovery could not start it. |

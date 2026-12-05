@@ -217,10 +217,17 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
             return 'completed'
         server.run=AsyncMock(side_effect=native)
         self.b.acquire=AsyncMock(return_value=server)
-        await self.b.run_job(self.m,self.j,recovering=True,research=True)
+        await self.b.run_job(self.m,self.j,recovering=True)
         self.b.acquire.assert_awaited_once_with(self.k,meta)
         self.b.prompt_for.assert_not_awaited()
         self.assertIsNone(self.b.journal().read(self.k))
+
+    async def test_normal_mention_recovers_without_research_flag(self):
+        self.record['research']=False
+        self.b.journal().update(self.k,self.record)
+        self.b.run_job=AsyncMock()
+        await self.b.run_reliably(self.k,self.j,recovering=True)
+        self.b.run_job.assert_awaited_once_with(self.m,self.j,recovering=True)
 
     async def test_failed_native_turn_keeps_journal(self):
         meta={'thread':'existing-thread','last_message':345,'model':'sol','effort':'medium','math':True}
@@ -304,6 +311,26 @@ class AttachmentTests(unittest.IsolatedAsyncioTestCase):
         rows=await uploads.Importer(self.k,lambda:True).message(self.m)
         self.assertNotEqual(rows[0]['path'],'/workspace/uploads/345/50-paper.pdf')
         self.assertEqual(secret.read_bytes(),b'unchanged')
+
+    async def test_mentions_and_legacy_alias_use_same_adaptive_prompt(self):
+        b,_=test_manage.Routing().load_bot()
+        b.can_use=lambda *a:True; b.is_verified=lambda _:True
+        b.client.user=types.SimpleNamespace(id=777)
+        intros=[]
+        for content in ('<@777> What is 2+2?', '<@777> Investigate the conjecture', '!research Investigate the conjecture'):
+            m=test_manage.Routing().message(content=content)
+            m.author.display_name='Reader'; m.attachments=[]
+            async def history(**kwargs):
+                if False: yield None
+            m.channel.history=history
+            text=await b.prompt_for(m,{'last_message':0})
+            intro,rows=text.split('\n',1)
+            intros.append(intro)
+            self.assertEqual(json.loads(rows)[-1]['text'],content)
+        self.assertEqual(intros[0],intros[1])
+        self.assertEqual(intros[1],intros[2])
+        self.assertIn('Answer simple questions directly',intros[0])
+        self.assertIn('post meaningful interim findings while continuing the work',intros[0])
 
     async def test_prompt_includes_earlier_referenced_upload(self):
         b,_=test_manage.Routing().load_bot(); b.can_use=lambda *a:True; b.is_verified=lambda _:True

@@ -38,6 +38,8 @@ def validate(record):
     return record
 
 
+# Retain the legacy research field for compatibility with saved journals.
+# All turns now use adaptive research instructions, independent of this flag.
 def new(message, owner, research=False):
     return validate({'message':message, 'owner':owner, 'research':research, 'prompt':None, 'steer':None, 'recoveries':0})
 

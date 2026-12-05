@@ -23,7 +23,7 @@ The installer creates `/home/codex/discord-bot/bot.env` with mode 0600. See [`bo
 
 The active-turn limit must be at least one and no greater than the resident-container limit (maximum 32). Containers have a 256-PID limit and a 512 MiB temporary filesystem. Idle eviction preserves named volumes. Monitor persistent disk use separately.
 
-Update global settings in `bot.env`, then use `codex-discord restart` when no work is active. The native harness controls turn duration and tool execution; there is no separate per-turn command-count limit.
+Update global settings in `bot.env`, then use `codex-discord restart` when no work is active. The native harness controls turn duration and tool execution; there is no separate per-turn command-count limit. Ordinary mentions and the legacy `!research` alias use the same adaptive prompt, tools, progress reporting and recovery. No special long-task mode is required; provider limits still apply.
 
 ## Channels and conversations
 

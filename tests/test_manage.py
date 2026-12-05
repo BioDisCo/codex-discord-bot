@@ -147,6 +147,21 @@ class Routing(unittest.TestCase):
             b.run_job.assert_awaited_once()
             self.assertEqual(b.run_job.await_args.args[1].owner,123)
 
+    def test_legacy_research_alias_and_mention_have_same_job_path(self):
+        for content,mentions in (('<@777> Investigate the conjecture',True),('!research Investigate the conjecture',False)):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as temp:
+                base=Path(temp); access.change(base,'init'); access.change(base,'add',(1,2))
+                b,_=self.load_bot(); b.BASE=base; b.client.user=types.SimpleNamespace(id=777)
+                b.run_job=AsyncMock(); b.is_verified=lambda k: True
+                async def check():
+                    m=self.message(content=content,mentions=mentions)
+                    await b.on_message(m)
+                    j=b.active[(1,2)]
+                    self.assertFalse(j.record['research'])
+                    await j.task
+                    b.run_job.assert_awaited_once_with(m,j)
+                asyncio.run(check())
+
     def test_nonowner_rejected_in_owner_mode(self):
         with tempfile.TemporaryDirectory() as temp:
             base=Path(temp); access.change(base,'init'); access.change(base,'add',(1,2)); access.change(base,'invokers','owner')
