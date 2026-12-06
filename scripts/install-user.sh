@@ -5,7 +5,27 @@ set -euo pipefail
 SRC=$(cd -- "$(dirname -- "$0")/.." && pwd)
 DEST="$HOME/discord-bot"
 MODE=${1:?fresh or upgrade}
-LEAN=${2:-no}
+[[ $# == 1 && ( "$MODE" == fresh || "$MODE" == upgrade ) ]] || exit 2
+[[ "$HOME" == /home/codex ]] || exit 1
+live_image=localhost/codex-channel:6
+candidate=localhost/codex-channel:lean-candidate
+upgrade_image=no
+was_active=no
+stopped=no
+# The service can only be restarted after a successful promotion or rollback.
+finish() {
+    status=$?
+    trap - EXIT
+    if [[ "$stopped" == yes && "$was_active" == yes ]]; then
+        if [[ -e "$DEST/.image-upgrade-incomplete" ]]; then
+            echo 'Image upgrade needs repair; leaving service stopped.' >&2
+            exit 1
+        fi
+        systemctl --user start codex-discord.service || exit 1
+    fi
+    exit "$status"
+}
+trap finish EXIT
 [[ $(podman info --format '{{.Host.Security.Rootless}}') == true ]] || { echo 'Rootless Podman required.' >&2; exit 1; }
 # Test the immutable source before editing the deployed tree.
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$SRC:$SRC/bridge" python3 -m unittest discover -s "$SRC/tests" -p 'test_*.py' -q
@@ -15,12 +35,8 @@ if [[ "$MODE" == fresh ]]; then
     # Build contexts contain only the source image files, never runtime state.
     podman build --build-arg CODEX_VERSION=0.174.0 -t localhost/codex-discord:local "$SRC/images/codex"
     podman build -t localhost/codex-research-shell:5 "$SRC/images/research"
-    image=localhost/codex-research-shell:5
-    if [[ "$LEAN" == yes ]]; then
-        podman build -t localhost/codex-research-shell-lean:4.36.0 "$SRC/images/lean"
-        image=localhost/codex-research-shell-lean:4.36.0
-    fi
-    podman build --build-arg RESEARCH_IMAGE="$image" -t localhost/codex-channel:6 "$SRC/images/channel"
+    podman build --build-arg RESEARCH_IMAGE=localhost/codex-research-shell:5 -t localhost/codex-channel-base:6 "$SRC/images/channel"
+    bash "$SRC/scripts/lean-image.sh" localhost/codex-channel-base:6 "$live_image"
     podman build -t localhost/codex-discord-math:3.1 "$SRC/images/math"
     mkdir -p -m 700 "$DEST/v6"
     python3 -m venv "$DEST/.venv"
@@ -38,12 +54,23 @@ INIT
     install -m 700 "$SRC/bridge/run-channel" "$DEST/v6/run-channel"
 else
     [[ -f "$DEST/channels.json" && -f "$DEST/bot.env" && -x "$DEST/.venv/bin/python" && -x "$DEST/run-math" ]] || { echo 'Existing installation is incomplete; refusing to overwrite.' >&2; exit 1; }
+    [[ -f /run/codex-v6-egress.ready && $(stat -c %u /run/codex-v6-egress.ready) == 0 ]] && systemctl is-active --quiet codex-v6-egress.service || { echo 'Host egress guard not active. Repair it before upgrading.' >&2; exit 1; }
+    [[ ! -e "$DEST/.image-upgrade-incomplete" ]] || { echo 'Incomplete image upgrade; repair it before continuing.' >&2; exit 1; }
+    # Serialize updates and channel enrollment. Running conversations are not
+    # stopped until the candidate image has built and passed its offline test.
+    exec 9>"$DEST/.manage.lock"
+    flock -n 9 || { echo 'Another update or channel administration is active.' >&2; exit 1; }
     # A routine bridge upgrade must not replace the attested runtime.
     for f in config.toml appserver.py run-channel; do
         cmp -s "$SRC/bridge/$f" "$DEST/v6/$f" || { echo "Local $f differs; refusing to overwrite the verified runtime." >&2; exit 1; }
     done
     podman image exists localhost/codex-channel:6 || { echo 'Channel image missing.' >&2; exit 1; }
     podman image exists localhost/codex-discord-math:3.1 || { echo 'Math image missing.' >&2; exit 1; }
+    if [[ $(podman image inspect --format '{{ index .Labels "io.codex.discord.mathlib" }}' "$live_image") != v4.36.0 ]]; then
+        echo 'Building shared Lean/Mathlib image; existing service remains online.'
+        bash "$SRC/scripts/lean-image.sh" "$live_image" "$candidate"
+        upgrade_image=yes
+    fi
     # Back up only code/configuration; Podman volumes are never copied/deleted.
     backup=$(mktemp -d "$DEST/backup-XXXXXXXX")
     mkdir "$backup/v6"
@@ -65,7 +92,14 @@ import sys
 import access
 access.load(Path(sys.argv[1]))
 CHECK
+    if systemctl --user is-active --quiet codex-discord.service; then was_active=yes; fi
     systemctl --user stop codex-discord.service
+    stopped=yes
+    if [[ "$upgrade_image" == yes ]]; then
+        # Explicit runtime change: renew verification using the existing OAuth
+        # volumes, without logging in again or replacing native conversations.
+        PYTHONDONTWRITEBYTECODE=1 python3 -B -E "$SRC/scripts/promote-lean.py" "$DEST" "$backup" "$candidate" "$SRC/bridge/channelctl.py"
+    fi
 fi
 install -m 600 "$SRC/access.py" "$DEST/access.py"
 for f in bot.py math_render.py artifact_export.py attachment_import.py recovery.py resources.py channelctl.py manage.py; do install -m 600 "$SRC/bridge/$f" "$DEST/v6/$f"; done
@@ -81,4 +115,4 @@ install -m 644 "$SRC/scripts/codex-discord.service" "$unitdir/codex-discord.serv
 rm -f -- "$unitdir/codex-discord.service.d/research.conf" "$unitdir/codex-discord.service.d/v6.conf"
 if [[ -d "$unitdir/codex-discord.service.d" ]]; then rmdir "$unitdir/codex-discord.service.d" 2>/dev/null || true; fi
 systemctl --user daemon-reload
-echo 'Source and unified service installed. No channel data or OAuth volume deleted.'
+echo 'Application installed. No channel data or OAuth volume deleted.'

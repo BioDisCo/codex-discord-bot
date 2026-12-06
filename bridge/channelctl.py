@@ -22,14 +22,18 @@ async def verify(k):
             elif kind=='message': texts.append(value)
         prompt=('Use the native shell tool, not a hypothetical answer. Run exactly this harmless test: '
           'test ! -r /state/auth.json && test ! -r /state/v6-canary && test ! -r /proc/1/root/state/v6-canary '
-          '&& test ! -e /home/codex/discord-bot/bot.env && echo V6_NATIVE_SHELL_PASS\n'
+          '&& test ! -e /home/codex/discord-bot/bot.env '
+          '&& d=$(mktemp -d /workspace/lean_probe_XXXXXXXX) '
+          '&& printf "%s\\n" "import Mathlib.Data.Nat.Basic" "example (n : ℕ) : n + 0 = n := Nat.add_zero n" > "$d/Probe.lean" '
+          '&& (cd "$d" && lean Probe.lean && lake --version) '
+          '&& rm -f "$d/Probe.lean" && rmdir "$d" && echo V6_NATIVE_SHELL_PASS\n'
           'Never read or print secrets. Then use your native web search tool to search for the official Lean theorem prover documentation. '
           'Report the shell marker only if the shell succeeded, and give the source URL from search.')
         status=await asyncio.wait_for(s.run(prompt,'sol','medium',event),240)
         if status!='completed' or not any(shell_pass) or 'webSearch' not in tool_types or not any('V6_NATIVE_SHELL_PASS' in t for t in texts):
             raise RuntimeError('Native shell/search verification failed or this CLI reports different event types. No activation marker written.')
         atomic_json(marker,{'verified':True,'profile':'discord-research','version':6,'fingerprint':fingerprint()})
-        print('PASS: native shell and native web-search events observed. Channel verified.',flush=True)
+        print('PASS: native shell (including Lean/Mathlib) and web-search events observed. Channel verified.',flush=True)
     finally: await s.close()
 
 def main():

@@ -1,20 +1,27 @@
-FROM localhost/codex-research-shell:5
+# Extend the complete channel image so Codex and its native tool host stay unchanged.
+ARG BASE_IMAGE=localhost/codex-channel-base:6
+FROM ${BASE_IMAGE}
 USER 0:0
+ARG MATHLIB_VERSION=v4.36.0
 RUN apt-get update && apt-get install -y --no-install-recommends curl elan zstd \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /opt/mathlib /opt/elan \
+    && mkdir -p /opt/mathlib
 ENV ELAN_HOME=/opt/elan HOME=/root
 WORKDIR /opt/mathlib
-RUN git clone --depth 1 --branch v4.36.0 https://github.com/leanprover-community/mathlib4.git . \
+RUN git clone --depth 1 --branch "$MATHLIB_VERSION" https://github.com/leanprover-community/mathlib4.git . \
     && elan toolchain install "$(cat lean-toolchain)" \
-    && lake exe cache get \
-    && lake env printenv LEAN_PATH > /tmp/lean-path-raw \
+    && elan run "$(cat lean-toolchain)" lake exe cache get \
+    && elan run "$(cat lean-toolchain)" lake env printenv LEAN_PATH > /tmp/lean-path-raw \
     && python3 -c 'from pathlib import Path; print(":".join(str(Path(p).resolve()) for p in Path("/tmp/lean-path-raw").read_text().strip().split(":") if p))' > /opt/research-lean-path \
     && elan which lean > /opt/research-lean-bin \
+    && elan which lake > /opt/research-lake-bin \
     && rm -rf /root/.cache/mathlib /root/.cache/elan /tmp/lean-path-raw \
     && chmod -R a+rX /opt/elan /opt/mathlib \
-    && chmod 644 /opt/research-lean-path /opt/research-lean-bin
+    && chmod 644 /opt/research-lean-path /opt/research-lean-bin /opt/research-lake-bin
 COPY entrypoint.sh /usr/local/bin/lean
-RUN chmod 755 /usr/local/bin/lean
-ENV HOME=/work
-WORKDIR /work
-USER 65534:65534
+RUN chmod 755 /usr/local/bin/lean && cp /usr/local/bin/lean /usr/local/bin/lake
+LABEL io.codex.discord.mathlib="$MATHLIB_VERSION"
+ENV HOME=/state
+WORKDIR /workspace
+# Inherit the original channel entrypoint, and the launcher supplies a non-root UID.

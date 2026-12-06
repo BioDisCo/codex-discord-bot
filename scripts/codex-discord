@@ -15,16 +15,18 @@ Usage: codex-discord COMMAND
   status             Show service status
   logs               Follow service logs
   resources [--disk] Show resource usage (optionally measure disk usage)
+  config              Edit private bot configuration
+  update              Install committed source archive from stdin (use ./install.sh)
 HELP
 }
-# Accept only documented operations. Never forward arbitrary shell commands,
-# paths, systemctl options, or Python arguments through the delegation rule.
+# Accept only documented operations; update/config give the trusted operator
+# control of service-account code/configuration, never access as root.
 case "${1:-}" in
   ''|-h|--help|help) [[ $# -le 1 ]] || { usage >&2; exit 2; }; usage; exit 0 ;;
   add|remove) [[ $# == 2 && $2 != -* ]] || { usage >&2; exit 2; } ;;
   invokers) [[ $# == 2 && ( $2 == owner || $2 == all ) ]] || { usage >&2; exit 2; } ;;
   resources) [[ $# == 1 || ( $# == 2 && $2 == --disk ) ]] || { usage >&2; exit 2; } ;;
-  list|start|stop|restart|status|logs) [[ $# == 1 ]] || { usage >&2; exit 2; } ;;
+  list|start|stop|restart|status|logs|config|update) [[ $# == 1 ]] || { usage >&2; exit 2; } ;;
   *) usage >&2; exit 2 ;;
 esac
 if [[ $(/usr/bin/id -un) != codex ]]; then
@@ -43,5 +45,7 @@ case "$1" in
   restart) exec /usr/bin/systemctl --user restart codex-discord.service ;;
   status) exec /usr/bin/systemctl --user status codex-discord.service --no-pager ;;
   logs) exec /usr/bin/journalctl --user -u codex-discord.service -f --no-pager ;;
+  config) exec /usr/bin/editor /home/codex/discord-bot/bot.env ;;
+  update) exec /usr/bin/python3 -I /usr/local/lib/codex-discord/update-user.py ;;
   add|remove|list|invokers|resources) exec /usr/bin/python3 -E /home/codex/discord-bot/v6/manage.py "$@" ;;
 esac

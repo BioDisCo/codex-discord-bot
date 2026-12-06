@@ -8,17 +8,17 @@ Ask questions, search the web, run experiments, write and check proofs, generate
 
 - **Collaborative conversations:** participants can discuss a problem and bring Codex into the discussion by mentioning the bot.
 - **Persistent workspaces:** independent conversations and files for each enrolled channel or thread, across multiple Discord servers.
-- **Research tools:** native web search and shell execution, Python's scientific stack, C/C++, Node.js, Z3, and optional Lean 4 with Mathlib.
+- **Research tools:** native web search and shell execution, Python's scientific stack, C/C++, Node.js, Z3, and Lean 4 with precompiled Mathlib.
 - **Long-running tasks:** progress messages, steering, interruption and automatic crash/restart recovery.
 - **File exchange:** upload papers, datasets and source files for analysis; receive generated plots, documents and code. Display equations are rendered locally.
 
 ## Installation
 
-Use a dedicated Linux host with sudo, Git, systemd and public IPv4 connectivity. The installer targets Debian 13. A separate machine or VM is recommended; do not install on a host containing sensitive personal or institutional data. See the [security model](SECURITY.md) before deploying.
+Use a dedicated Linux host with Git, systemd and public IPv4 connectivity. Initial provisioning requires a host administrator; subsequent application updates are unprivileged. The installer targets Debian 13. A separate machine or VM is recommended; do not install on a host containing sensitive personal or institutional data. See the [security model](SECURITY.md) before deploying.
 
 **1. Create a Discord bot.** In the [Developer Portal](https://discord.com/developers/applications), create an application, enable **Message Content Intent**, generate a bot token and invite the bot to your server with the `bot` scope. Grant View Channels, Read Message History, Send Messages, Send Messages in Threads and Attach Files. Do not grant Administrator. Restrict its channel visibility using Discord permissions.
 
-**2. Install.** Review the source before running the installer with elevated privileges.
+**2. Install.** Review the source before provisioning the host. This one-time step installs the host prerequisites and firewall, creates the service account, builds the shared research image and enrolls your administrator account.
 
 ```sh
 git clone https://github.com/BioDisCo/codex-discord-bot.git
@@ -26,14 +26,14 @@ cd codex-discord-bot
 sudo bash install.sh
 ```
 
-For Lean and Mathlib, use `sudo bash install.sh --with-lean` on the initial installation. The standard image includes Python and other general-purpose development tools.
+Lean 4, Lake and the precompiled Mathlib cache are included by default. Allow substantial disk space and memory; see [host requirements](docs/operations.md#host-requirements).
 
 The installer authorizes the administrator who ran it through sudo to run routine `codex-discord` commands directly. The bot itself always runs as the unprivileged `codex` service account.
 
 **3. Configure the bot.** Edit the private configuration created by the installer:
 
 ```sh
-sudo -H -u codex nano /home/codex/discord-bot/bot.env
+codex-discord config
 ```
 
 ```dotenv
@@ -60,6 +60,8 @@ Mention `@Codex` in an enrolled channel for anything from a quick question to a 
 > @Codex Plot y = sin(x) and attach the PNG.
 
 > @Codex Investigate the conjecture above, search the literature and test small cases computationally.
+
+> @Codex Formalize the lemma in Lean with Mathlib, check the proof and attach the `.lean` file.
 
 | Discord command | Action |
 | --- | --- |
@@ -96,12 +98,14 @@ codex-discord logs
 
 Enroll threads explicitly using their own URLs. Removing a channel revokes access without deleting its research files or conversation. New installations use `all`: any human participant in an explicitly enrolled discussion can invoke Codex. Before enrolling a channel, run `codex-discord invokers owner` if you want owner-only invocation or your account does not permit shared use. Use `codex-discord invokers all` to enable collaborative invocation again. Updates preserve the existing invocation policy. The software does not grant account-sharing rights.
 
-Update from a trusted checkout (active turns are interrupted and recovered by the new service; finish them first if exact continuity matters):
+Update from your administrator-owned, trusted Git checkout (active turns are interrupted and recovered by the new service; finish them first if exact continuity matters). The installer sends the committed source to the unprivileged service account; it needs no explicit sudo or password:
 
 ```sh
 git pull --ff-only
-sudo bash install.sh
+./install.sh
 ```
+
+Changing root-managed host components or the installed delegation launcher still requires an administrator. See [operations](docs/operations.md#service-lifecycle-and-updates).
 
 By default, idle containers stop automatically after ten minutes, retaining their files, conversation and authentication. Active tasks are not interrupted by idle eviction. Use `codex-discord resources --disk` to inspect persistent storage as well as running containers.
 
@@ -115,4 +119,4 @@ PYTHONPATH="$PWD:$PWD/bridge" python3 -m unittest discover -s tests -v
 
 The repository separates the Discord bridge, container images, deployment scripts and offline tests. No credentials or live Discord connections are required to run the tests.
 
-This is an experimental, independent integration, not an official OpenAI or Discord product. Provider entitlements and limits apply. See [security and limitations](SECURITY.md); the fresh-host installation and optional Lean build have not been independently validated end to end.
+This is an experimental, independent integration, not an official OpenAI or Discord product. Provider entitlements and limits apply. See [security and limitations](SECURITY.md); the fresh-host installation and Lean image build have not been independently validated end to end.

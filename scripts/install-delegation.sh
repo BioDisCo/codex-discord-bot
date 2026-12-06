@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Root-only provisioning of the operator's narrowly scoped Runas permission.
+# Root-only provisioning of the trusted operator's service-account Runas permission.
 set -euo pipefail
 [[ $(/usr/bin/id -u) == 0 ]] || { echo 'Root required for operator enrollment.' >&2; exit 1; }
 operator=${1:-}

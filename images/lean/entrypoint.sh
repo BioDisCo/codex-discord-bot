@@ -1,8 +1,17 @@
 #!/bin/sh
 set -eu
-export LEAN_PATH="$(cat /opt/research-lean-path)${LEAN_PATH:+:$LEAN_PATH}"
-lean_bin=$(cat /opt/research-lean-bin)
-export PATH="$(dirname "$lean_bin"):$PATH"
-# Warnings as errors by default. Exit status alone does not certify proofs;
-# arbitrary shell access can invoke other binaries or set Lean options.
-exec "$lean_bin" -DwarningAsError=true "$@"
+case "${0##*/}" in
+  lake)
+    lake_bin=$(cat /opt/research-lake-bin)
+    export PATH="$(dirname "$lake_bin"):$PATH"
+    exec "$lake_bin" "$@"
+    ;;
+  lean)
+    export LEAN_PATH="${LEAN_PATH:+$LEAN_PATH:}$(cat /opt/research-lean-path)"
+    lean_bin=$(cat /opt/research-lean-bin)
+    export PATH="$(dirname "$lean_bin"):$PATH"
+    # Warnings as errors by default; exit status alone is not a proof audit.
+    exec "$lean_bin" -DwarningAsError=true "$@"
+    ;;
+  *) exit 2 ;;
+esac
