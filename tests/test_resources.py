@@ -161,11 +161,13 @@ class ReportTests(unittest.TestCase):
     def test_running_stats_only_for_matching_containers(self):
         def response(args, env, **kw):
             if args[1]=='info': return str(self.base)
+            if args[1:3]==['image','inspect']: return 'v4.36.0'
             if args[1]=='ps': return 'codex-v6-1-2\nunrelated\ncodex-v6-0-1\ncodex-v6-1-2'
             if args[1]=='stats': return 'codex-v6-1-2  5%  200MiB / 2GiB  4'
             self.fail(f'unexpected call: {args}')
         result,calls=self.capture(response)
         self.assertIn('unfinished saved requests: 1',result)
+        self.assertIn('Shared Mathlib image: v4.36.0',result)
         self.assertIn('Running channel containers: 1',result)
         self.assertIn('200MiB / 2GiB',result)
         self.assertNotIn('secret-token-value',result)
@@ -181,10 +183,12 @@ class ReportTests(unittest.TestCase):
         result,_=self.capture(lambda *args,**kwargs: None)
         self.assertIn('Running containers: unavailable',result)
         self.assertNotIn('Running channel containers: 0',result)
+        self.assertIn('Shared Mathlib image: unavailable',result)
 
     def test_disk_includes_revoked_channels_and_reports_missing_sizes(self):
         def response(args,env,**kw):
             if args[1]=='info': return str(self.base)
+            if args[1:3]==['image','inspect']: return 'v4.36.0'
             if args[1]=='ps': return ''
             if args[1:3]==['volume','ls']:
                 return 'codex-v6-1-2-state\ncodex-v6-1-2-work\ncodex-v6-2-3-work\nother-volume'

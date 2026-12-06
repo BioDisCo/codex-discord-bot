@@ -296,6 +296,19 @@ async def reap_idle(allowed_keys):
                     logging.warning('Idle channel cleanup failed (%s)',type(exc).__name__)
 
 
+# Send current image guidance on every turn, including older resumed threads.
+# This is operational guidance, not an assertion that the installed image is healthy.
+TOOLCHAIN_HINT = (
+    'Research environment: the standard image provides shared Lean and Lake at '
+    '/usr/local/bin/lean and /usr/local/bin/lake, with precompiled Mathlib under /opt/mathlib. '
+    'For Lean tasks, first check /usr/local/bin/lean --version and use that exact executable '
+    'to check .lean files; its wrapper supplies the cached Mathlib search path. '
+    'Do not download or install another Lean or Mathlib just to use the standard toolchain. '
+    'If the shared toolchain is missing or fails, report the actual command and error. '
+    'A project explicitly requiring a different toolchain can use its own installation. '
+    'Do not assume prior workspace-local installations are the shared toolchain.\n\n'
+)
+
 CONTROL={'!settings','!model','!effort','!math','!jobs','!status','!stop','!cancel','!new','!steer','!research','!publish','!discard','!help','!files','!resume'}
 async def prompt_for(m,meta,steering=False):
     # The native thread retains all previously accepted turns. Include only NEW
@@ -390,7 +403,7 @@ async def run_job(m,j,recovering=False):
                     await send_with_artifacts(m.channel,value,meta['math'],k,send_answer=send_answer,send_text=send_text); emitted+=1
                 else:
                     messages.append(value); del messages[:-50]
-            result=await s.run(text,meta['model'],meta['effort'],event,accepted)
+            result=await s.run(TOOLCHAIN_HINT+text,meta['model'],meta['effort'],event,accepted)
             if not job_allowed(k,j): return
             # Only explicit cancellation (already removed from the journal)
             # is final for an interrupted turn. Unexpected native failures
@@ -505,7 +518,7 @@ async def on_message(m):
                 if not can_use(k,m.author.id) or not job_allowed(k,j): return
                 j.record['steer']={'message':m.id,'owner':m.author.id,'prompt':text}
                 if not journal().update(k,j.record): return
-                await j.server.steer(text)
+                await j.server.steer(TOOLCHAIN_HINT+text)
                 if active.get(k) is not j or not job_allowed(k,j): return
                 latest=read_state(k); latest['last_message']=max(latest['last_message'],m.id); checkpoint_meta(k,latest)
                 await send_text(m.channel,'Direction added to the active turn.')

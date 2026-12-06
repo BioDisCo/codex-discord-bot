@@ -213,6 +213,8 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(self.record['prompt'],text)
             self.assertIn('Check lemma 3',text)
             self.assertIn('Continue the interrupted request',text)
+            self.assertTrue(text.startswith(self.b.TOOLCHAIN_HINT))
+            self.assertIn('/usr/local/bin/lean --version',text)
             await accepted()
             return 'completed'
         server.run=AsyncMock(side_effect=native)
@@ -237,6 +239,8 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.b.acquire=AsyncMock(return_value=types.SimpleNamespace(thread='existing-thread',run=AsyncMock(return_value='failed')))
         with self.assertRaises(appserver.RpcError): await self.b.run_job(self.m,self.j)
         self.assertEqual(self.b.journal().read(self.k)['prompt'],'request')
+        native=self.b.acquire.return_value.run
+        self.assertTrue(native.await_args.args[0].startswith(self.b.TOOLCHAIN_HINT))
 
 
 class AttachmentTests(unittest.IsolatedAsyncioTestCase):

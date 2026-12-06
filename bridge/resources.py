@@ -93,6 +93,15 @@ def report(base, env, *, disk=False):
         print('Podman storage filesystem:', filesystem(graph))
     else:
         print('Podman storage filesystem: unavailable')
+    mathlib = run(['podman', 'image', 'inspect', '--format',
+                   '{{ index .Labels "io.codex.discord.mathlib" }}',
+                   'localhost/codex-channel:6'], env)
+    if mathlib is None:
+        print('Shared Mathlib image: unavailable')
+    elif re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(?:-rc[0-9]+)?', mathlib):
+        print(f'Shared Mathlib image: {mathlib} (image label, not a live proof check)')
+    else:
+        print('Shared Mathlib image: no recognized Mathlib version label')
     print(f'Enrolled discussions: {len(allowed)}; unfinished saved requests: {len(pending & allowed)}')
     raw = run(['podman', 'ps', '--filter', 'label=io.codex.discord.v6=1', '--format', '{{.Names}}'], env)
     if raw is None:
