@@ -81,22 +81,29 @@ else
     exec 9>"$DEST/.manage.lock"
     flock -n 9 || { echo 'Another update or channel administration is active.' >&2; exit 1; }
     # A routine upgrade must not replace an unexpectedly modified runtime.
-    # The sole supported transition here is the exact previously verified
-    # launcher/profile pair -> private-procfs launcher/profile pair. Both
-    # are switched with the image and reverified, or all are rolled back.
+    # Only recognized launcher/profile pairs may be upgraded. The launcher,
+    # profile and image switch together and are reverified or rolled back.
     cmp -s "$SRC/bridge/appserver.py" "$DEST/v6/appserver.py" || { echo 'Local appserver.py differs; refusing to overwrite the verified runtime.' >&2; exit 1; }
     if ! cmp -s "$SRC/bridge/config.toml" "$DEST/v6/config.toml" || ! cmp -s "$SRC/bridge/run-channel" "$DEST/v6/run-channel"; then
         old_config=$(sha256sum "$DEST/v6/config.toml" | cut -d' ' -f1)
         old_launcher=$(sha256sum "$DEST/v6/run-channel" | cut -d' ' -f1)
-        [[ "$old_config" == 3d9930c9e2c8716654d661e6ce4d624635970851cfc03991940e341004557074 &&
-           "$old_launcher" == 671544e40b04c1fbe0669b9fc4a120f0399d8a19b7b33ae1372156f62d8fd744 ]] || { echo 'Unrecognized local sandbox configuration or launcher; refusing to overwrite.' >&2; exit 1; }
+        # Also recognize the exact prior procfs-only profile. The added TeX
+        # directory is image-local and read-only.
+        if ! { [[ "$old_config" == 3d9930c9e2c8716654d661e6ce4d624635970851cfc03991940e341004557074 &&
+                  "$old_launcher" == 671544e40b04c1fbe0669b9fc4a120f0399d8a19b7b33ae1372156f62d8fd744 ]] ||
+               [[ "$old_config" == c85b49c865047b5bc801bcfca783d658421b7cc5f813eab77a07bf964cdc039e &&
+                  "$old_launcher" == e09d532f5bfe3e2acf5a88c9524a96bf61b008361f59102c3d30d514030cd4c9 ]]; }; then
+            echo 'Unrecognized local sandbox configuration or launcher; refusing to overwrite.' >&2
+            exit 1
+        fi
         upgrade_image=yes
     fi
     podman image exists localhost/codex-channel:6 || { echo 'Channel image missing.' >&2; exit 1; }
     podman image exists localhost/codex-discord-math:3.1 || { echo 'Math image missing.' >&2; exit 1; }
     if [[ "$upgrade_image" == yes || $(podman image inspect --format '{{ index .Labels "io.codex.discord.mathlib" }}' "$live_image") != v4.36.0 ||
-          $(podman image inspect --format '{{ index .Labels "io.codex.discord.lean-probe" }}' "$live_image") != 3 ]]; then
-        echo 'Building shared Lean/Mathlib image; existing service remains online.'
+          $(podman image inspect --format '{{ index .Labels "io.codex.discord.lean-probe" }}' "$live_image") != 3 ||
+          $(podman image inspect --format '{{ index .Labels "io.codex.discord.latex" }}' "$live_image") != 1 ]]; then
+        echo 'Building shared research image (Lean/Mathlib and LaTeX); existing service remains online.'
         for transient in "$candidate" localhost/codex-channel:lean-cache; do
             if podman image exists "$transient"; then
                 previous_candidates+=("$(podman image inspect --format '{{.Id}}' "$transient")")

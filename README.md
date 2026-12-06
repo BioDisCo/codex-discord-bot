@@ -8,7 +8,7 @@ Ask questions, search the web, run experiments, write and check proofs, generate
 
 - **Collaborative conversations:** participants can discuss a problem and bring Codex into the discussion by mentioning the bot.
 - **Persistent workspaces:** independent conversations and files for each enrolled channel or thread, across multiple Discord servers.
-- **Research tools:** native web search and shell execution, Python's scientific stack, C/C++, Node.js, Z3, and Lean 4 with precompiled Mathlib.
+- **Research tools:** native web search and shell execution, Python's scientific stack, C/C++, Node.js, Z3, Lean 4 with precompiled Mathlib, and TeX Live for research documents.
 - **Long-running tasks:** progress messages, steering, interruption and automatic crash/restart recovery.
 - **File exchange:** upload papers, datasets and source files for analysis; receive generated plots, documents and code. Display equations are rendered locally.
 
@@ -26,7 +26,7 @@ cd codex-discord-bot
 sudo bash install.sh
 ```
 
-Lean 4, Lake and the precompiled Mathlib cache are included by default. Allow substantial disk space and memory; see [host requirements](docs/operations.md#host-requirements).
+Lean 4, Lake, the precompiled Mathlib cache and TeX Live (including latexmk and Biber) are included by default. Allow substantial disk space and memory; see [host requirements](docs/operations.md#host-requirements).
 
 The installer authorizes the administrator who ran it through sudo to run routine `codex-discord` commands directly. The bot itself always runs as the unprivileged `codex` service account.
 
@@ -62,6 +62,8 @@ Mention `@Codex` in an enrolled channel for anything from a quick question to a 
 > @Codex Investigate the conjecture above, search the literature and test small cases computationally.
 
 > @Codex Formalize the lemma in Lean with Mathlib, check the proof and attach the `.lean` file.
+
+> @Codex Write a LaTeX note about the theorem, compile it and attach the PDF and `.tex` file.
 
 | Discord command | Action |
 | --- | --- |

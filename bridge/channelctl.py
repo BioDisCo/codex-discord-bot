@@ -27,7 +27,7 @@ async def verify(k):
                     print('Native tool event:',value[0],value[1],flush=True)
         # The model invokes a fixed, immutable image-side program rather than
         # assembling a multi-step shell expression itself. The program checks
-        # credential isolation and compiles a real Mathlib proof.
+        # credential isolation, compiles a Mathlib proof and builds a LaTeX PDF.
         prompt=('Use your native shell tool to run exactly the single command '
           '/usr/local/bin/codex-discord-lean-probe (no arguments). '
           'Do not substitute a different command, create the marker yourself, or read any credentials. '
@@ -40,7 +40,7 @@ async def verify(k):
             raise RuntimeError(f'Native verification failed: turn={status}, shell probe={any(shell_pass)}, '
                                f'web search={"webSearch" in tool_types}. No activation marker written.')
         atomic_json(marker,{'verified':True,'profile':'discord-research','version':6,'fingerprint':fingerprint()})
-        print('PASS: native shell (including Lean/Mathlib) and web-search events observed. Channel verified.',flush=True)
+        print('PASS: native shell (including Lean/Mathlib and LaTeX) and web-search events observed. Channel verified.',flush=True)
     finally: await s.close()
 
 def main():

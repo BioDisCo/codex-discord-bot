@@ -28,4 +28,6 @@ printf '%s\n' 'Checking Lake version...'
 printf '%s\n' 'import Mathlib.Data.Nat.Basic' 'example (n : ℕ) : n + 0 = n := Nat.add_zero n' > Probe.lean
 printf '%s\n' 'Checking a cached Mathlib proof inside the sandbox...'
 /usr/local/bin/lean Probe.lean
+# Require a real PDF build under the same permissions before promotion.
+/usr/bin/timeout --kill-after=5s 120s /usr/local/bin/codex-discord-latex-probe
 printf '%s\n' 'V6_NATIVE_SHELL_PASS'

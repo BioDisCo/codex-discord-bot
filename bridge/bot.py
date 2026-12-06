@@ -306,7 +306,14 @@ TOOLCHAIN_HINT = (
     'Do not download or install another Lean or Mathlib just to use the standard toolchain. '
     'If the shared toolchain is missing or fails, report the actual command and error. '
     'A project explicitly requiring a different toolchain can use its own installation. '
-    'Do not assume prior workspace-local installations are the shared toolchain.\n\n'
+    'Do not assume prior workspace-local installations are the shared toolchain. '
+    'The standard image also includes TeX Live with pdflatex, xelatex, lualatex, '
+    'latexmk, BibTeX, Biber, TikZ and common scientific and publisher packages. '
+    'For LaTeX tasks, use the preinstalled /usr/bin/latexmk (for example '
+    'latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex). '
+    'Keep build outputs and temporary files in /workspace; use a writable workspace '
+    'directory as TMPDIR for large jobs. Do not install a second TeX distribution. '
+    'Compile and inspect the actual PDF, and link both the PDF and .tex source when requested.\n\n'
 )
 
 CONTROL={'!settings','!model','!effort','!math','!jobs','!status','!stop','!cancel','!new','!steer','!research','!publish','!discard','!help','!files','!resume'}

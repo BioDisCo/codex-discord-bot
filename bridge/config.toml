@@ -61,6 +61,9 @@ OMP_NUM_THREADS = "1"
 "/usr/local" = "read"
 "/etc" = "read"
 "/opt" = "read"
+# Debian TeX Live keeps generated formats and file databases here.
+# This exposes only image-local read-only data, not the rest of /var.
+"/var/lib/texmf" = "read"
 "/workspace" = "write"
 "/tmp" = "write"
 "/state/tmp/arg0-linux" = "read"

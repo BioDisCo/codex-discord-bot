@@ -184,6 +184,17 @@ class ReportTests(unittest.TestCase):
         self.assertIn('Running containers: unavailable',result)
         self.assertNotIn('Running channel containers: 0',result)
         self.assertIn('Shared Mathlib image: unavailable',result)
+        self.assertIn('Shared LaTeX toolchain: unavailable',result)
+
+    def test_latex_label_is_not_a_live_compilation_claim(self):
+        def response(args, env, **kw):
+            if args[1]=='info': return str(self.base)
+            if args[1:3]==['image','inspect']:
+                return '1' if 'io.codex.discord.latex' in args[4] else 'v4.36.0'
+            if args[1]=='ps': return ''
+            self.fail(f'unexpected call: {args}')
+        result,_=self.capture(response)
+        self.assertIn('Shared LaTeX toolchain: installed (image label, not a live PDF check)',result)
 
     def test_disk_includes_revoked_channels_and_reports_missing_sizes(self):
         def response(args,env,**kw):
