@@ -9,9 +9,9 @@ from appserver import AppServer, ENV, atomic_json, verified_path, keyname, finge
 async def verify(k):
     marker=verified_path(k); marker.unlink(missing_ok=True)
     result=subprocess.run([str(HERE/'run-channel'),'probe',*map(str,k)],env=ENV,check=True,capture_output=True,text=True,timeout=180)
-    if 'SANDBOX_PASS' not in result.stdout.splitlines() or 'AUTH_PRESENT' not in result.stdout.splitlines():
+    if not {'SANDBOX_PASS', 'AUTH_PRESENT', 'PASS: private procfs', 'PASS: protected state and environment inaccessible'}.issubset(result.stdout.splitlines()):
         raise RuntimeError('Direct sandbox/authentication checks failed')
-    print('PASS: direct Bubblewrap probe, authentication file exists and is hidden, workspace writable, Python and public HTTPS work.',flush=True)
+    print('PASS: direct Bubblewrap probe, private procfs, authentication file exists and is hidden, workspace writable, Python and public HTTPS work.',flush=True)
     s=AppServer(k)
     try:
         await s.open(); await s.load_thread(None)

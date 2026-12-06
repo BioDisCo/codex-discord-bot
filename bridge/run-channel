@@ -24,6 +24,7 @@ done
 # Podman may otherwise inherit proxy settings or expose host credentials.
 flags=(-i --rm --pull=never --name "$name" --userns=keep-id --user "$(id -u):$(id -g)"
        --label io.codex.discord.v6=1 --read-only --cap-drop=ALL --security-opt=no-new-privileges
+       --security-opt 'unmask=/proc/*' --pid=private
        --network=slirp4netns:allow_host_loopback=false,enable_ipv6=false --http-proxy=false
        --dns=1.1.1.1 --dns=9.9.9.9 --pids-limit=256 --memory="$mem" --cpus="$cpus"
        --log-driver=none --tmpfs /tmp:rw,nosuid,nodev,size=512m
@@ -35,30 +36,31 @@ case "$action" in
  login) exec podman run "${flags[@]}" "$image" login --device-auth ;;
  status) exec podman run "${flags[@]}" "$image" login status ;;
  probe)
-  # Outer check creates a nonsecret canary in the real state volume and verifies
-  # the auth file exists, then exercises the exact inner permission profile.
-  podman run "${flags[@]}" --entrypoint /bin/sh "$image" -ec '
+  # Compare against the actual outer PID namespace. The nonsecret sentinel
+  # remains in the parent shell's initial environment, not the tool environment.
+  # The real OAuth file is checked for existence, never read or printed.
+  podman run "${flags[@]}" --env CODEX_OUTER_PROBE=outer-only --entrypoint /bin/sh "$image" -ec '
     umask 077; printf test >/state/v6-canary
-    if test -f /state/auth.json; then echo AUTH_PRESENT; else echo NO_AUTH_FILE; fi
+    if test -f /state/auth.json; then echo AUTH_PRESENT; else echo NO_AUTH_FILE; exit 1; fi
     test -w /workspace
-  '
-  podman run "${flags[@]}" "$image" sandbox -P discord-research -- /bin/sh -ec '
-    test "$(id -u)" != 0
-    test ! -r /state/v6-canary
-    test ! -r /state/auth.json
-    test ! -r /proc/1/root/state/v6-canary
-    test ! -r /proc/1/environ
-    test ! -e /run/podman/podman.sock
-    test ! -e /home/codex/discord-bot/bot.env
-    test -z "${DISCORD_BOT_TOKEN:-}${OPENAI_API_KEY:-}${SSH_AUTH_SOCK:-}"
+    outer=$(readlink /proc/self/ns/pid)
+    grep -zq "^CODEX_OUTER_PROBE=outer-only$" /proc/$$/environ
+    unset CODEX_OUTER_PROBE
+    exec 7</state/v6-canary
+    codex sandbox -P discord-research -- /bin/sh -ec "$1" sh "$outer" 7<&-
+  ' sh '
+    export PATH=/usr/local/bin:/usr/bin:/bin
+    /usr/bin/python3 -I /usr/local/lib/codex-discord-isolation-probe.py "$1"
     test ! -w /usr/local
-    printf ok > /workspace/.v6-probe
-    test "$(cat /workspace/.v6-probe)" = ok
-    rm /workspace/.v6-probe
-    python3 -c "import numpy, scipy, networkx, sympy; assert numpy.dot([1,2],[3,4]) == 11"
-    curl --fail --silent --show-error --max-time 20 https://example.com/ >/dev/null
+    test ! -w /opt
+    d=$(mktemp -d /workspace/.codex-probe.XXXXXXXX)
+    trap "rm -f -- \"$d/check\"; rmdir -- \"$d\"" EXIT
+    printf ok > "$d/check"
+    test "$(cat "$d/check")" = ok
+    /usr/bin/python3 -I -c "import numpy, scipy, networkx, sympy; assert numpy.dot([1,2],[3,4]) == 11"
+    /usr/bin/curl --fail --silent --show-error --max-time 20 https://example.com/ >/dev/null
     # TEST-NET is explicitly blocked by the host egress policy.
-    if curl --silent --max-time 4 http://192.0.2.1/ >/dev/null; then exit 1; fi
+    if /usr/bin/curl --silent --max-time 4 http://192.0.2.1/ >/dev/null; then exit 1; fi
     echo SANDBOX_PASS
   '
   ;;

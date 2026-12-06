@@ -3,18 +3,9 @@
 set -eu
 export PATH=/usr/local/bin:/usr/bin:/bin HOME=/workspace TMPDIR=/tmp
 unset LEAN_PATH LEAN_SRC_PATH LEAN_SYSROOT LD_LIBRARY_PATH LD_PRELOAD LD_ORIGIN_PATH
-for path in /state/auth.json /state/v6-canary /proc/1/root/state/v6-canary /proc/1/environ; do
-    if test -r "$path"; then
-        echo "FAIL: sandbox exposed $path" >&2
-        exit 1
-    fi
-done
-if test -e /home/codex/discord-bot/bot.env; then
-    echo 'FAIL: host bot configuration is visible' >&2
-    exit 1
-fi
-test "$(id -u)" != 0
+/usr/bin/python3 -I /usr/local/lib/codex-discord-isolation-probe.py "$@"
 test ! -w /usr/local
+test ! -w /opt
 umask 077
 d=$(mktemp -d /workspace/lean_probe_XXXXXXXX)
 cleanup() {

@@ -82,8 +82,14 @@ class ImageUpgrade(unittest.TestCase):
         self.backup = self.dest / 'backup-example'
         (self.backup / 'v6').mkdir(parents=True)
         (self.backup / 'v6/channelctl.py').write_text('old verifier')
-        self.source = self.dest / 'new-channelctl.py'
+        self.staged = self.dest / 'source'
+        self.staged.mkdir()
+        self.source = self.staged / 'channelctl.py'
         self.source.write_text('new verifier')
+        for name in ('config.toml', 'run-channel'):
+            (self.runtime / name).write_text('old '+name)
+            (self.backup / 'v6' / name).write_text('old '+name)
+            (self.staged / name).write_text('new '+name)
         self.calls = []
         self.current = 'old'
         self.incomplete = self.dest / '.image-upgrade-incomplete'
@@ -100,6 +106,8 @@ class ImageUpgrade(unittest.TestCase):
     def test_success_and_preserve_backup(self):
         async def verify(key):
             self.assertEqual(self.current, 'new')
+            for name in ('config.toml', 'run-channel'):
+                self.assertEqual((self.runtime / name).read_text(), 'new '+name)
             self.assertTrue(self.incomplete.exists())
             self.assertFalse((self.markers / '1-2.json').exists())
             (self.markers / '1-2.json').write_text('new marker')
@@ -117,6 +125,8 @@ class ImageUpgrade(unittest.TestCase):
         self.assertEqual(self.calls, ['new', 'old'])
         self.assertEqual((self.markers / '1-2.json').read_text(), 'old marker')
         self.assertEqual((self.runtime / 'channelctl.py').read_text(), 'old verifier')
+        for name in ('config.toml', 'run-channel'):
+            self.assertEqual((self.runtime / name).read_text(), 'old '+name)
         self.assertFalse(self.incomplete.exists())
     def test_rollback_failure_leaves_blocker(self):
         original = self.replace
@@ -128,3 +138,19 @@ class ImageUpgrade(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'rollback failed'):
             self.promote(AsyncMock(side_effect=RuntimeError('verification failed')))
         self.assertTrue(self.incomplete.exists())
+
+    def test_partial_runtime_copy_restores_previous_configuration(self):
+        original = lean.shutil.copyfile
+        # copy2 uses copyfile on rollback, so fail only for the new source file.
+        def fail_copy(source, target, *args, **kwargs):
+            if source == self.staged / 'run-channel':
+                raise OSError('simulated copy failure')
+            return original(source, target, *args, **kwargs)
+        with patch.object(lean.shutil, 'copyfile', side_effect=fail_copy):
+            with self.assertRaisesRegex(OSError, 'simulated copy failure'):
+                self.promote(AsyncMock())
+        self.assertEqual(self.calls, ['new','old'])
+        self.assertEqual((self.markers/'1-2.json').read_text(), 'old marker')
+        for name in ('config.toml','run-channel'):
+            self.assertEqual((self.runtime/name).read_text(), 'old '+name)
+        self.assertFalse(self.incomplete.exists())

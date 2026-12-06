@@ -16,6 +16,7 @@ install -m 600 "$config" "$stage/config.toml"
 # Use a dedicated, disposable state directory. No OAuth or research volumes.
 podman run --rm --pull=never --userns=keep-id --user "$(id -u):$(id -g)" \
     --read-only --cap-drop=ALL --security-opt=no-new-privileges --network=none \
+    --security-opt 'unmask=/proc/*' --pid=private --env CODEX_OUTER_PROBE=outer-only \
     --tmpfs /tmp:rw,nosuid,nodev,size=512m \
     --tmpfs /state:rw,nosuid,nodev,mode=1777,size=128m \
     --tmpfs /workspace:rw,nosuid,nodev,mode=1777,size=128m \
@@ -25,5 +26,9 @@ podman run --rm --pull=never --userns=keep-id --user "$(id -u):$(id -g)" \
         umask 077
         printf "nonsecret test canary\n" >/state/v6-canary
         test -r /state/v6-canary
-        exec codex sandbox -P discord-research -- /bin/sh -ec "$1"
+        outer=$(readlink /proc/self/ns/pid)
+        grep -zq "^CODEX_OUTER_PROBE=outer-only$" /proc/$$/environ
+        unset CODEX_OUTER_PROBE
+        exec 7</state/v6-canary
+        codex sandbox -P discord-research -- /bin/sh -ec "$1" sh "$outer" 7<&-
     ' sh "$probe"

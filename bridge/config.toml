@@ -64,7 +64,7 @@ OMP_NUM_THREADS = "1"
 "/workspace" = "write"
 "/tmp" = "write"
 "/state/tmp/arg0-linux" = "read"
-"/proc" = "deny"
+# No outer /proc bind. Bubblewrap mounts procfs in its private PID namespace.
 
 [permissions.discord-research.network]
 enabled = true

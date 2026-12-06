@@ -77,6 +77,6 @@ class Metadata(unittest.TestCase):
         import tomllib
         c=tomllib.loads((appserver.HERE/'config.toml').read_text()); fs=c['permissions']['discord-research']['filesystem']
         self.assertEqual(c['approval_policy'],'never'); self.assertFalse(c['features']['memories']); self.assertFalse(c['features']['apps'])
-        self.assertNotIn('/state',fs); self.assertNotIn(':root',fs); self.assertEqual(fs['/proc'],'deny'); self.assertEqual(fs['/workspace'],'write')
+        self.assertNotIn('/state',fs); self.assertNotIn(':root',fs); self.assertNotIn('/proc',fs); self.assertEqual(fs['/workspace'],'write')
 
 if __name__=='__main__': unittest.main()

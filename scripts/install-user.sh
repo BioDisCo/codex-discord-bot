@@ -60,14 +60,22 @@ else
     # stopped until the candidate image has built and passed its offline test.
     exec 9>"$DEST/.manage.lock"
     flock -n 9 || { echo 'Another update or channel administration is active.' >&2; exit 1; }
-    # A routine bridge upgrade must not replace the attested runtime.
-    for f in config.toml appserver.py run-channel; do
-        cmp -s "$SRC/bridge/$f" "$DEST/v6/$f" || { echo "Local $f differs; refusing to overwrite the verified runtime." >&2; exit 1; }
-    done
+    # A routine upgrade must not replace an unexpectedly modified runtime.
+    # The sole supported transition here is the exact previously verified
+    # launcher/profile pair -> private-procfs launcher/profile pair. Both
+    # are switched with the image and reverified, or all are rolled back.
+    cmp -s "$SRC/bridge/appserver.py" "$DEST/v6/appserver.py" || { echo 'Local appserver.py differs; refusing to overwrite the verified runtime.' >&2; exit 1; }
+    if ! cmp -s "$SRC/bridge/config.toml" "$DEST/v6/config.toml" || ! cmp -s "$SRC/bridge/run-channel" "$DEST/v6/run-channel"; then
+        old_config=$(sha256sum "$DEST/v6/config.toml" | cut -d' ' -f1)
+        old_launcher=$(sha256sum "$DEST/v6/run-channel" | cut -d' ' -f1)
+        [[ "$old_config" == 3d9930c9e2c8716654d661e6ce4d624635970851cfc03991940e341004557074 &&
+           "$old_launcher" == 671544e40b04c1fbe0669b9fc4a120f0399d8a19b7b33ae1372156f62d8fd744 ]] || { echo 'Unrecognized local sandbox configuration or launcher; refusing to overwrite.' >&2; exit 1; }
+        upgrade_image=yes
+    fi
     podman image exists localhost/codex-channel:6 || { echo 'Channel image missing.' >&2; exit 1; }
     podman image exists localhost/codex-discord-math:3.1 || { echo 'Math image missing.' >&2; exit 1; }
-    if [[ $(podman image inspect --format '{{ index .Labels "io.codex.discord.mathlib" }}' "$live_image") != v4.36.0 ||
-          $(podman image inspect --format '{{ index .Labels "io.codex.discord.lean-probe" }}' "$live_image") != 2 ]]; then
+    if [[ "$upgrade_image" == yes || $(podman image inspect --format '{{ index .Labels "io.codex.discord.mathlib" }}' "$live_image") != v4.36.0 ||
+          $(podman image inspect --format '{{ index .Labels "io.codex.discord.lean-probe" }}' "$live_image") != 3 ]]; then
         echo 'Building shared Lean/Mathlib image; existing service remains online.'
         bash "$SRC/scripts/lean-image.sh" "$live_image" "$candidate"
         upgrade_image=yes
@@ -78,7 +86,7 @@ else
     for f in access.py README.md; do
         if [[ -f "$DEST/$f" ]]; then cp -p "$DEST/$f" "$backup/$f"; fi
     done
-    for f in bot.py math_render.py artifact_export.py attachment_import.py recovery.py resources.py channelctl.py manage.py README.md; do
+    for f in bot.py math_render.py artifact_export.py attachment_import.py recovery.py resources.py config.toml run-channel channelctl.py manage.py README.md; do
         if [[ -f "$DEST/v6/$f" ]]; then cp -p "$DEST/v6/$f" "$backup/v6/$f"; fi
     done
     unitdir="$HOME/.config/systemd/user"

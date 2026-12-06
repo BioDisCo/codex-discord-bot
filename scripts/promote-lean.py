@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 LIVE = 'localhost/codex-channel:6'
+RUNTIME_FILES = {'config.toml': 0o600, 'run-channel': 0o700, 'channelctl.py': 0o600}
 
 
 def podman(*args):
@@ -45,7 +46,7 @@ def promote(dest, backup, candidate, source, load_keys, verify, *, replace=repla
     moved = False
     created = False
     switching = False
-    verifier_changed = False
+    runtime_changed = False
     try:
         if markers.exists():
             markers.rename(saved)
@@ -56,8 +57,11 @@ def promote(dest, backup, candidate, source, load_keys, verify, *, replace=repla
         switching = True
         replace(new_id)
         # Use the installed runtime and locks, not a second set in the source tree.
-        verifier_changed = True
-        shutil.copyfile(source, runtime / 'channelctl.py')
+        runtime_changed = True
+        for name, mode in RUNTIME_FILES.items():
+            target = runtime / name
+            shutil.copyfile(source.parent / name, target)
+            target.chmod(mode)
         for key in keys:
             print('Rechecking channel', *key, flush=True)
             asyncio.run(verify(key))
@@ -72,8 +76,9 @@ def promote(dest, backup, candidate, source, load_keys, verify, *, replace=repla
             shutil.rmtree(markers)
         if moved:
             saved.rename(markers)
-        if verifier_changed:
-            shutil.copyfile(backup / 'v6' / 'channelctl.py', runtime / 'channelctl.py')
+        if runtime_changed:
+            for name in RUNTIME_FILES:
+                shutil.copy2(backup / 'v6' / name, runtime / name)
         incomplete.unlink()
         raise
 

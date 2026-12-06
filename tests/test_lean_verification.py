@@ -24,7 +24,7 @@ class LeanVerification(unittest.IsolatedAsyncioTestCase):
         self.server.run.side_effect = run
         for obj, attr, kw in [(channelctl, 'verified_path', {'return_value': self.marker}),
                               (channelctl, 'AppServer', {'return_value': self.server}),
-                              (channelctl.subprocess, 'run', {'return_value': subprocess.CompletedProcess([],0,'AUTH_PRESENT\nSANDBOX_PASS\n','')}),
+                              (channelctl.subprocess, 'run', {'return_value': subprocess.CompletedProcess([],0,'AUTH_PRESENT\nPASS: private procfs\nPASS: protected state and environment inaccessible\nSANDBOX_PASS\n','')}),
                               (channelctl, 'fingerprint', {'return_value': 'test-fingerprint'})]:
             p = patch.object(obj, attr, **kw)
             p.start(); self.addCleanup(p.stop)
@@ -54,3 +54,10 @@ class LeanVerification(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError,'turn=failed'):
             await channelctl.verify((1,2))
         self.assertFalse(self.marker.exists())
+
+    async def test_old_sandbox_probe_cannot_activate_new_runtime(self):
+        channelctl.subprocess.run.return_value = subprocess.CompletedProcess([],0,'AUTH_PRESENT\nSANDBOX_PASS\n','')
+        with self.assertRaisesRegex(RuntimeError,'Direct sandbox/authentication checks failed'):
+            await channelctl.verify((1,2))
+        self.assertFalse(self.marker.exists())
+        self.server.open.assert_not_awaited()

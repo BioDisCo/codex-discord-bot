@@ -43,7 +43,7 @@ fi
 cache=localhost/codex-channel:lean-cache
 if podman image exists "$cache"; then podman untag "$cache" "$cache"; fi
 podman tag "$mathlib_id" "$cache"
-# Install runtime compatibility and the immutable verifier as a small overlay.
+# Install native launchers and immutable verifiers as a small overlay.
 # Test AFTER the overlay: the cached base may have the original broken wrapper.
 podman build --layers --pull=never --build-arg BASE_IMAGE="$cache" \
     -f "$SRC/images/lean/Probe.Containerfile" -t "$output" "$SRC/images/lean"
@@ -51,5 +51,5 @@ podman build --layers --pull=never --build-arg BASE_IMAGE="$cache" \
 # executing any channel code or changing the running service.
 echo 'Checking Lean within the Codex sandbox (no real channel data)...'
 bash "$SRC/scripts/probe-lean-image.sh" "$output" "$SRC/bridge/config.toml" <<'PROBE'
-exec /usr/local/bin/codex-discord-lean-probe
+exec /usr/local/bin/codex-discord-lean-probe "$1"
 PROBE
