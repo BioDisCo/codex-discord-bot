@@ -38,21 +38,18 @@ else
     podman build --layers --pull=never --build-arg BASE_IMAGE="$base" --build-arg MATHLIB_VERSION="$version" -t "$output" "$SRC/images/lean"
     mathlib_id=$(podman image inspect --format '{{.Id}}' "$output")
 fi
-# Run inside the exact Codex profile, with disposable state and no credentials.
-# Print the actual compiler diagnostics rather than asking a model to interpret them.
-echo 'Checking Lean within the Codex sandbox (no real channel data)...'
-bash "$SRC/scripts/probe-lean-image.sh" "$mathlib_id" "$SRC/bridge/config.toml" < "$SRC/images/lean/probe.sh"
 # Give the cached base a distinct local tag so FROM does not depend on image-ID
 # parsing, and the previous candidate remains available if a build fails.
 cache=localhost/codex-channel:lean-cache
 if podman image exists "$cache"; then podman untag "$cache" "$cache"; fi
 podman tag "$mathlib_id" "$cache"
-# Add only the immutable native-tool probe. Never redownload the Mathlib cache
-# just to update this helper.
+# Install runtime compatibility and the immutable verifier as a small overlay.
+# Test AFTER the overlay: the cached base may have the original broken wrapper.
 podman build --layers --pull=never --build-arg BASE_IMAGE="$cache" \
     -f "$SRC/images/lean/Probe.Containerfile" -t "$output" "$SRC/images/lean"
 # Verify the actual installed helper using the same offline profile, without
 # executing any channel code or changing the running service.
+echo 'Checking Lean within the Codex sandbox (no real channel data)...'
 bash "$SRC/scripts/probe-lean-image.sh" "$output" "$SRC/bridge/config.toml" <<'PROBE'
 exec /usr/local/bin/codex-discord-lean-probe
 PROBE

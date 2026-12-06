@@ -67,7 +67,7 @@ else
     podman image exists localhost/codex-channel:6 || { echo 'Channel image missing.' >&2; exit 1; }
     podman image exists localhost/codex-discord-math:3.1 || { echo 'Math image missing.' >&2; exit 1; }
     if [[ $(podman image inspect --format '{{ index .Labels "io.codex.discord.mathlib" }}' "$live_image") != v4.36.0 ||
-          $(podman image inspect --format '{{ index .Labels "io.codex.discord.lean-probe" }}' "$live_image") != 1 ]]; then
+          $(podman image inspect --format '{{ index .Labels "io.codex.discord.lean-probe" }}' "$live_image") != 2 ]]; then
         echo 'Building shared Lean/Mathlib image; existing service remains online.'
         bash "$SRC/scripts/lean-image.sh" "$live_image" "$candidate"
         upgrade_image=yes
