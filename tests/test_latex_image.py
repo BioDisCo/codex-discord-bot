@@ -34,7 +34,7 @@ class LatexImage(unittest.TestCase):
         self.assertIn('FROM ${BASE_IMAGE}', recipe)
         self.assertIn('io.codex.discord.latex="1"', recipe)
         self.assertIn('latexmk biber poppler-utils', recipe)
-        self.assertIn('COPY latex-probe.sh /usr/local/bin/codex-discord-latex-probe', recipe)
+        self.assertIn('install -m 755 /tmp/codex-discord-probes/latex-probe.sh /usr/local/bin/codex-discord-latex-probe', recipe)
         installer = (ROOT / 'scripts/install-user.sh').read_text()
         self.assertIn('index .Labels "io.codex.discord.latex"', installer)
 
