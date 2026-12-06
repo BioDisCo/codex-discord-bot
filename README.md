@@ -107,7 +107,7 @@ git pull --ff-only
 
 Changing root-managed host components or the installed delegation launcher still requires an administrator. See [operations](docs/operations.md#service-lifecycle-and-updates).
 
-By default, idle containers stop automatically after ten minutes, retaining their files, conversation and authentication. Active tasks are not interrupted by idle eviction. Use `codex-discord resources --disk` to inspect persistent storage as well as running containers.
+By default, idle containers stop automatically after ten minutes, retaining their files, conversation and authentication. Active tasks are not interrupted by idle eviction. Use `codex-discord resources --disk` to inspect persistent storage as well as running containers. Fresh hosts prefer fuse-overlayfs to avoid large UID-remapped image copies. Existing native-overlay installations can migrate using the [storage maintenance guide](docs/operations.md#container-storage-and-maintenance).
 
 See [configuration and operations](docs/operations.md) for resource limits, deployment details and troubleshooting.
 

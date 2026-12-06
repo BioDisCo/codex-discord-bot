@@ -10,6 +10,6 @@ jobs:
           python-version: '3.13'
       - run: PYTHONPATH="$PWD:$PWD/bridge" python -m unittest discover -s tests -p 'test_*.py' -v
       - run: |
-          for script in install.sh scripts/install-user.sh scripts/lean-image.sh scripts/install-egress.sh scripts/install-delegation.sh scripts/codex-discord bridge/run-channel bridge/cleanup images/math/run-math images/lean/entrypoint.sh; do
+          for script in install.sh scripts/install-user.sh scripts/lean-image.sh scripts/cleanup-images.sh scripts/migrate-storage.sh scripts/install-egress.sh scripts/install-delegation.sh scripts/codex-discord bridge/run-channel bridge/cleanup images/math/run-math images/lean/entrypoint.sh; do
             bash -n "$script"
           done

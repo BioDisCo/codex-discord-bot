@@ -2,7 +2,7 @@
 
 ## Host requirements
 
-The installer targets Debian 13 with systemd, rootless Podman, nftables and public IPv4 connectivity. A dedicated VM or machine is recommended. For the standard Lean-enabled image, 8 GiB RAM and at least 20 GiB free disk space before building are a reasonable starting point. Lightweight conversations can use less RAM, but the cached Mathlib image and build layers need disk space. These are sizing recommendations, not benchmark results.
+The installer targets Debian 13 with systemd, rootless Podman, nftables and public IPv4 connectivity. A dedicated VM or machine is recommended. For the standard Lean-enabled image, 8 GiB RAM and at least 35 GiB free disk space before building are a reasonable starting point. Fresh dedicated accounts prefer fuse-overlayfs when available, because native OverlayFS without UID shifting can duplicate large images when running with `--userns=keep-id`. Lightweight conversations can use less RAM, but the cached Mathlib image and build layers need disk space. These are sizing recommendations, not benchmark results.
 
 The container build pins the Codex CLI to `0.174.0`, and Lean and Mathlib to `v4.36.0`. Models and native tool availability depend on provider entitlements. Treat changes to these pinned dependencies as runtime changes requiring live testing and renewed verification.
 
@@ -58,6 +58,29 @@ Each request has five automatic recovery attempts, with delays of 5, 15, 45, 120
 Recovery is at-least-once, not an exact process checkpoint. Shell processes and in-memory state do not survive a reboot or container crash; save intermediate files and design computations to be restartable. A crash between posting a message and recording completion can repeat a message or operation. Private drafts are still in-memory only. The first upgrade introducing this feature cannot recover pre-upgrade turns that were never journaled. `pending-turns/` contains private saved prompts; do not copy it into a source checkout.
 
 From the trusted source checkout, `git pull --ff-only` followed by `./install.sh` updates the bridge. Only committed tracked source is transferred; uncommitted tracked edits are rejected. The Git checkout can stay private and owned by the operator. Run `sudo bash install.sh` only for initial host provisioning or an intentional update to the root-managed launcher or host setup. The installer runs the offline tests, validates the configuration, preserves the existing login, access policy, volumes and verified runtime files, and restarts the service if it was running. If the shared image does not yet include the pinned Mathlib release, it builds a candidate before stopping the service, saves the old image and markers, and rechecks the previously verified enrolled channels using their existing logins. The disposable sandbox test must pass before stopping the service. The installer recognizes the previous restrictive procfs profile and switches the profile and launcher together with the image. Failed live re-verification restores the old image, profile, launcher and markers; if restoration itself fails, the service is left stopped for repair. No per-channel re-login is expected, except if the provider has revoked the session. Subsequent application-only updates do not rebuild the image. It refuses to overwrite an unrecognized installation or unexpectedly modified verified runtime. A private backup of the replaced bridge and service files is printed during an update. The image-switch backup also contains the old verification records and a separately tagged previous image. Restore the corresponding files, image and service settings together to roll back; a version without recovery support will not resume pending turns; do not delete the channel volumes.
+
+## Container storage and maintenance
+
+The shared Mathlib image is large. Check physical usage with `codex-discord resources --disk` and, on the host as the service account, `podman info --format '{{json .Store.GraphStatus}}'`. If `Supports shifting` is false, rootless Podman may physically copy the entire image to remap UIDs for `--userns=keep-id`, including separate copies for image candidates. `podman system df` may not account for these remapped copies. On successful image installation, the installer removes redundant candidate/cache tags and attempts non-forced removal of obsolete candidate images. Production, rendering, rollback images and all volumes are protected. Never use `podman system prune -a` or `podman volume prune` to clean this dedicated account: idle channels intentionally have unused images and volumes.
+
+### Migrate an existing native OverlayFS installation
+
+On the standard dedicated Debian installation (`/home/codex/.local/share/containers/storage`), a one-time migration can transfer the working production and rendering images and **all** named local volumes to a separate FUSE-backed store, without redownloading Mathlib. Make an independent backup of important research data first. Require at least 45 GiB free staging space, accessible `/dev/fuse`, the installed `fuse-overlayfs` package, no pending requests and no concurrent administration, builds or Podman operations. Run from a trusted source checkout on the host:
+
+```sh
+bash scripts/migrate-storage.sh migrate
+```
+
+This invokes the dedicated service account (using sudo to switch users, not to run the migration as root), temporarily stops the bot, copies and compares the volume contents/metadata, checks image IDs and UID shifting, and runs disposable Lean and per-channel direct isolation checks. It switches the user storage configuration only after those checks pass. No credentials are transmitted by the migration. It preserves the native conversation IDs and OAuth files, and does not change the sandbox configuration or firewall. It keeps the original store intact; older unused images and rollback images remain there, not in the replacement. The script refuses nonstandard storage layouts or custom volume drivers.
+
+After the bot restarts, test both a normal response in each enrolled channel and a shared Lean/Mathlib proof. **Only then** explicitly delete the retired store to reclaim space:
+
+```sh
+bash scripts/migrate-storage.sh finalize
+codex-discord resources
+```
+
+Finalization is irreversible for the old store, requires no unfinished turns, and briefly stops the service again. The new volumes remain intact. Do not start the old store after cutover: the new OAuth tokens or research state may have changed, so simply switching back can lose data or invalidate authentication. If migration fails before cutover, the original storage configuration is retained/restored and the previously running service restarted. Inspect the error; the failed staging store can be discarded with `bash scripts/migrate-storage.sh discard` **only while the old store is still active**. The script refuses to discard an activated store. If an interruption occurs during cutover or the newly activated service fails, keep both stores and seek recovery assistance rather than running `podman system reset` or changing `storage.conf` blindly. The migration is deliberately not automatic during routine application updates.
 
 ## Troubleshooting
 

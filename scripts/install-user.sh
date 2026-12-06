@@ -26,6 +26,26 @@ finish() {
     exit "$status"
 }
 trap finish EXIT
+# Select FUSE on a fresh dedicated account, before Podman initializes storage.
+# Never change the driver of an existing graphroot in place.
+if [[ "$MODE" == fresh ]]; then
+    storage_conf="${XDG_CONFIG_HOME:-$HOME/.config}/containers/storage.conf"
+    storage_root="${XDG_DATA_HOME:-$HOME/.local/share}/containers/storage"
+    if [[ ! -e "$storage_conf" && ! -L "$storage_conf" && ! -e "$storage_root" &&
+          -x /usr/bin/fuse-overlayfs && -c /dev/fuse && -r /dev/fuse && -w /dev/fuse ]]; then
+        mkdir -p -m 700 "$(dirname "$storage_conf")"
+        (umask 077; set -o noclobber; cat > "$storage_conf" <<'STORAGE'
+[storage]
+driver = "overlay"
+
+[storage.options.overlay]
+mount_program = "/usr/bin/fuse-overlayfs"
+STORAGE
+        )
+        echo 'Selected fuse-overlayfs for dynamic rootless UID mapping.'
+    fi
+fi
+previous_candidates=()
 [[ $(podman info --format '{{.Host.Security.Rootless}}') == true ]] || { echo 'Rootless Podman required.' >&2; exit 1; }
 # Test the immutable source before editing the deployed tree.
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$SRC:$SRC/bridge" python3 -m unittest discover -s "$SRC/tests" -p 'test_*.py' -q
@@ -77,6 +97,11 @@ else
     if [[ "$upgrade_image" == yes || $(podman image inspect --format '{{ index .Labels "io.codex.discord.mathlib" }}' "$live_image") != v4.36.0 ||
           $(podman image inspect --format '{{ index .Labels "io.codex.discord.lean-probe" }}' "$live_image") != 3 ]]; then
         echo 'Building shared Lean/Mathlib image; existing service remains online.'
+        for transient in "$candidate" localhost/codex-channel:lean-cache; do
+            if podman image exists "$transient"; then
+                previous_candidates+=("$(podman image inspect --format '{{.Id}}' "$transient")")
+            fi
+        done
         bash "$SRC/scripts/lean-image.sh" "$live_image" "$candidate"
         upgrade_image=yes
     fi
@@ -124,4 +149,7 @@ install -m 644 "$SRC/scripts/codex-discord.service" "$unitdir/codex-discord.serv
 rm -f -- "$unitdir/codex-discord.service.d/research.conf" "$unitdir/codex-discord.service.d/v6.conf"
 if [[ -d "$unitdir/codex-discord.service.d" ]]; then rmdir "$unitdir/codex-discord.service.d" 2>/dev/null || true; fi
 systemctl --user daemon-reload
+# All verification/promotion gates have passed. A cleanup failure is harmless
+# and must not undo the successful update or stop a working service.
+bash "$SRC/scripts/cleanup-images.sh" "${previous_candidates[@]}" || echo 'Image cleanup incomplete; no forced removal attempted.' >&2
 echo 'Application installed. No channel data or OAuth volume deleted.'
