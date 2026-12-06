@@ -15,23 +15,30 @@ async def verify(k):
     s=AppServer(k)
     try:
         await s.open(); await s.load_thread(None)
-        tool_types=[]; texts=[]; shell_pass=[]
+        tool_types=[]; shell_pass=[]
         async def event(kind,value):
             if kind=='tool':
-                tool_types.append(value[0]); shell_pass.append(value[0]=='commandExecution' and value[2]==0 and value[3]); print('Native tool event:',value[0],value[1],flush=True)
-            elif kind=='message': texts.append(value)
-        prompt=('Use the native shell tool, not a hypothetical answer. Run exactly this harmless test: '
-          'test ! -r /state/auth.json && test ! -r /state/v6-canary && test ! -r /proc/1/root/state/v6-canary '
-          '&& test ! -e /home/codex/discord-bot/bot.env '
-          '&& d=$(mktemp -d /workspace/lean_probe_XXXXXXXX) '
-          '&& printf "%s\\n" "import Mathlib.Data.Nat.Basic" "example (n : ℕ) : n + 0 = n := Nat.add_zero n" > "$d/Probe.lean" '
-          '&& (cd "$d" && lean Probe.lean && lake --version) '
-          '&& rm -f "$d/Probe.lean" && rmdir "$d" && echo V6_NATIVE_SHELL_PASS\n'
-          'Never read or print secrets. Then use your native web search tool to search for the official Lean theorem prover documentation. '
-          'Report the shell marker only if the shell succeeded, and give the source URL from search.')
+                tool_types.append(value[0])
+                if value[0]=='commandExecution':
+                    passed = value[1]=='completed' and value[2]==0 and value[3] is True
+                    shell_pass.append(passed)
+                    print('Native shell:',value[1], 'exit=',value[2], 'probe marker=',passed,flush=True)
+                else:
+                    print('Native tool event:',value[0],value[1],flush=True)
+        # The model invokes a fixed, immutable image-side program rather than
+        # assembling a multi-step shell expression itself. The program checks
+        # credential isolation and compiles a real Mathlib proof.
+        prompt=('Use your native shell tool to run exactly the single command '
+          '/usr/local/bin/codex-discord-lean-probe (no arguments). '
+          'Do not substitute a different command, create the marker yourself, or read any credentials. '
+          'Then use your native web search tool to search for the official Lean theorem prover documentation. '
+          'Report the shell result and the source URL from search.')
         status=await asyncio.wait_for(s.run(prompt,'sol','medium',event),240)
-        if status!='completed' or not any(shell_pass) or 'webSearch' not in tool_types or not any('V6_NATIVE_SHELL_PASS' in t for t in texts):
-            raise RuntimeError('Native shell/search verification failed or this CLI reports different event types. No activation marker written.')
+        # Require the actual successful command output, not a model's claim.
+        # A missing marker in the final prose is not a failed machine check.
+        if status!='completed' or not any(shell_pass) or 'webSearch' not in tool_types:
+            raise RuntimeError(f'Native verification failed: turn={status}, shell probe={any(shell_pass)}, '
+                               f'web search={"webSearch" in tool_types}. No activation marker written.')
         atomic_json(marker,{'verified':True,'profile':'discord-research','version':6,'fingerprint':fingerprint()})
         print('PASS: native shell (including Lean/Mathlib) and web-search events observed. Channel verified.',flush=True)
     finally: await s.close()
