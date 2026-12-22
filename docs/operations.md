@@ -37,6 +37,28 @@ The per-channel model, reasoning effort and math setting can be changed by the o
 
 In review mode, the requester receives a private draft and can type `!publish` or `!discard` in the originating channel. The default automatic mode needs no such commands. Only completed assistant messages are relayed; raw tool logs and internal reasoning are not sent to Discord.
 
+### Renewing channel logins
+
+Codex normally refreshes its ChatGPT credentials during use. If a session is revoked or can no longer refresh, sign in again on the Linux bot host. Each channel and thread has independent credentials. A `verified` entry in `codex-discord list` means the workspace passed its last runtime checks. It can still have an expired session. Repeating `add` for a verified workspace skips login. Removing a channel discards its pending request.
+
+**One-time upgrade for existing hosts.** If `codex-discord help` lacks `reauth`, run `sudo bash install.sh` from the updated, trusted checkout on the host. This updates the root-owned launcher and the bridge together. An ordinary `./install.sh` update cannot replace that launcher. Schedule the upgrade when the bridge can restart.
+
+Use the enrolled administrator account in an interactive terminal. Run `codex-discord list` to get the URL, then choose one command.
+
+```sh
+# One enrolled channel or thread
+codex-discord reauth 'https://discord.com/channels/SERVER_ID/CHANNEL_ID'
+
+# Every enrolled channel and thread, including any with working logins
+codex-discord reauth --all
+```
+
+Open the displayed link in your browser and enter the one-time code for each workspace. Keep codes private. The command forces a new login and repeats the live sandbox and native-tool checks. It preserves enrollment, invoker policy, workspace files, conversation IDs, settings and pending requests. No service restart is needed for reauthentication.
+
+The bridge releases idle containers on request. If a channel stays busy for 15 seconds, the command skips it with its existing verification intact. Once login starts, that channel stays unavailable until verification passes. A failed or interrupted login leaves it enrolled and marked `needs setup`. The `--all` command continues after individual failures and exits with a nonzero status, listing commands to retry just the affected channels. Ctrl+C cancels the remaining logins.
+
+After verification, check `!status` in the channel. The requester or owner can use `!resume` to continue a saved request. For an idle channel, send a short mention to test a real response.
+
 ## Files and tools
 
 To share a generated file, have Codex save it under `/workspace` and include a Markdown link such as `![Plot](/workspace/plot.png)` or `[Proof](/workspace/proof.lean)`. The bridge uploads referenced files. `!files plot.png` retrieves an existing file. Attachments are limited to 8 MiB each, 20 MiB and five files per completed assistant message. Incoming attachments are imported from the invoking message, the retained recent human discussion (up to 40 messages, subject to the context budget), and an explicitly replied-to message in the same discussion. Files are placed under `/workspace/uploads/MESSAGE_ID/`, with sanitized filenames prefixed by the attachment ID. Imports use only Discord attachment CDN URLs; they do not follow redirects, extract archives or execute files. The per-request budget is 25 MiB per file, 64 MiB total and ten files. Failed imports are reported to the model. Repeated explicit imports may create a new copy. Uploads persist until removed from the workspace; monitor disk consumption. The agent may need a suitable user-space parser for a particular file format.
@@ -91,7 +113,8 @@ Finalization is irreversible for the old store, requires no unfinished turns, an
 | --- | --- |
 | Bot is silent in a new channel | `codex-discord list`; check enrollment, Message Content Intent and Discord channel permissions. `!settings` tests routing without invoking Codex. |
 | Device login fails | Use an interactive terminal; enable device-code authentication in ChatGPT account settings if required. |
-| A workspace needs verification | Stop its work, remove its authorization, wait for the instance to stop, and run `codex-discord add CHANNEL_URL` again. If a valid marker must be invalidated after an intentional runtime change, use the local verification tool in the deployed bridge directory as the dedicated user before re-enrollment. |
+| ChatGPT login expired or was revoked | Run `codex-discord reauth CHANNEL_URL` or [renew all channel logins](#renewing-channel-logins). |
+| An enrolled workspace needs verification only | When idle, run `codex-discord add CHANNEL_URL` to verify it using its existing login. If the login has expired, use `codex-discord reauth CHANNEL_URL`. |
 | Shell or web-search verification fails | Check the local diagnostic and container/firewall configuration. Do not relax isolation to make the probe pass. |
 | No image attachment | Grant Attach Files permission and ask the bot to link a file in `/workspace`, or use `!files PATH`. |
 | A request fails | `!status` and `codex-discord logs`; after the retry budget is exhausted, `!resume` retries or `!stop` discards it. The workspace remains available. |

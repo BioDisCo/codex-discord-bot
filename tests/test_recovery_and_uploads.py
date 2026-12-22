@@ -189,6 +189,20 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(self.b.journal().read(self.k))
         self.b.run_job.assert_not_awaited()
 
+    async def test_maintenance_preserves_retry_during_reauth_but_honors_revocation(self):
+        self.b.active[self.k] = self.j
+        self.b.is_verified = lambda _: False
+        for revoked in (False, True):
+            if revoked:
+                access.change(self.base, 'remove', self.k)
+            self.j.task = asyncio.create_task(asyncio.Event().wait())
+            with patch.object(asyncio, 'sleep', side_effect=[None, asyncio.CancelledError]):
+                with self.assertRaises(asyncio.CancelledError):
+                    await self.b.maintenance()
+            with self.assertRaises(asyncio.CancelledError):
+                await self.j.task
+            self.assertEqual(self.b.journal().read(self.k), None if revoked else self.record)
+
     async def test_explicit_resume_resets_budget(self):
         self.record['recoveries']=5
         self.b.journal().update(self.k,self.record)

@@ -27,6 +27,9 @@ def server(k, last_used=0, *, disconnected=False):
 class PoolTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.b, _ = test_manage.Routing().load_bot()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.b.BASE = Path(tmp.name)
         self.b.IDLE = 600
         self.b.MAX_LIVE = 2
         self.a, self.c, self.d = (1, 2), (1, 3), (2, 4)
@@ -61,7 +64,7 @@ class PoolTests(unittest.IsolatedAsyncioTestCase):
         self.b.active[self.a] = self.b.Job(123)
         self.b.active[self.c] = self.b.Job(123)
         replacement = server(self.d)
-        with patch.object(self.b, 'AppServer', return_value=replacement):
+        with patch.object(self.b, 'ChannelSession', return_value=replacement):
             async with self.b.reserve(self.d):
                 got = await self.b.acquire(self.d, self.meta)
                 self.assertIs(got, replacement)
@@ -74,7 +77,7 @@ class PoolTests(unittest.IsolatedAsyncioTestCase):
         self.b.slots = asyncio.Semaphore(2)
         self.b.sessions[self.a] = older = server(self.a, time.monotonic()-100)
         self.b.sessions[self.c] = newer = server(self.c, time.monotonic()-20)
-        with patch.object(self.b, 'AppServer', return_value=server(self.d)):
+        with patch.object(self.b, 'ChannelSession', return_value=server(self.d)):
             async with self.b.reserve(self.a):
                 async with self.b.reserve(self.d):
                     await self.b.acquire(self.d, self.meta)
@@ -124,7 +127,7 @@ class PoolTests(unittest.IsolatedAsyncioTestCase):
         self.b.sessions[self.a] = old
         await self.b.reap_idle({self.a})
         new_server = server(self.a)
-        with patch.object(self.b,'AppServer',return_value=new_server):
+        with patch.object(self.b,'ChannelSession',return_value=new_server):
             async with self.b.reserve(self.a):
                 await self.b.acquire(self.a,self.meta)
         old.close.assert_awaited_once()

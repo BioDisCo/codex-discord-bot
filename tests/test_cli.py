@@ -18,6 +18,7 @@ class CliValidation(unittest.TestCase):
                 result = self.run_cli(*args)
                 self.assertEqual(result.returncode, 0)
                 self.assertIn('add URL', result.stdout)
+                self.assertIn('reauth URL|--all', result.stdout)
                 self.assertIn('restart', result.stdout)
                 self.assertIn('resources [--disk]', result.stdout)
                 self.assertIn('update ', result.stdout)
@@ -33,6 +34,8 @@ class CliValidation(unittest.TestCase):
 
     def test_channel_argument_validation(self):
         for args in (('add',), ('remove',), ('add', '--help'),
+                     ('reauth',), ('reauth', '--help'), ('reauth', '--al'),
+                     ('reauth', ''), ('reauth', 'URL', '--all'), ('reauth', '--all', 'URL'),
                      ('remove', '-x'), ('add', 'URL', 'extra')):
             with self.subTest(args=args):
                 self.assertEqual(self.run_cli(*args).returncode, 2)

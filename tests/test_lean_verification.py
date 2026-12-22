@@ -33,6 +33,12 @@ class LeanVerification(unittest.IsolatedAsyncioTestCase):
         await channelctl.verify((1,2))
         self.assertIn('test-fingerprint',self.marker.read_text())
         self.server.close.assert_awaited_once()
+    async def test_cleanup_failure_does_not_activate_channel(self):
+        self.tool_events = [('tool', ('commandExecution','completed',0,True)), ('tool', ('webSearch',None,None,False))]
+        self.server.close.side_effect = OSError('cleanup failed')
+        with self.assertRaises(OSError):
+            await channelctl.verify((1,2))
+        self.assertFalse(self.marker.exists())
     async def test_model_claim_cannot_replace_probe(self):
         self.tool_events = [('tool', ('commandExecution','completed',0,False)), ('tool', ('webSearch',None,None,False)), ('message','V6_NATIVE_SHELL_PASS')]
         with self.assertRaisesRegex(RuntimeError,'shell probe=False'):

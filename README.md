@@ -100,6 +100,15 @@ codex-discord logs
 
 Enroll threads explicitly using their own URLs. Removing a channel revokes access without deleting its research files or conversation. New installations use `all`: any human participant in an explicitly enrolled discussion can invoke Codex. Before enrolling a channel, run `codex-discord invokers owner` if you want owner-only invocation or your account does not permit shared use. Use `codex-discord invokers all` to enable collaborative invocation again. Updates preserve the existing invocation policy. The software does not grant account-sharing rights.
 
+If ChatGPT asks you to sign in again, run **one** of these commands in an interactive terminal on the bot host. Use `--all` only when every enrolled channel needs a fresh login.
+
+```sh
+codex-discord reauth CHANNEL_URL
+codex-discord reauth --all
+```
+
+Follow each device prompt and wait for live verification. Other channels stay online. Conversations, files and saved requests are retained. Check `!status` in Discord and use `!resume` for paused work. See [renewing channel logins](docs/operations.md#renewing-channel-logins) for retries and the one-time launcher upgrade.
+
 Update from your administrator-owned, trusted Git checkout (active turns are interrupted and recovered by the new service; finish them first if exact continuity matters). The installer sends the committed source to the unprivileged service account; it needs no explicit sudo or password:
 
 ```sh

@@ -17,6 +17,7 @@ from math_render import send_text, send_answer
 from artifact_export import send_with_artifacts, send_requested_file
 from attachment_import import Importer
 from recovery import Journal, RETRY_DELAYS, new as new_record
+from session_lock import take_release_request, try_session_lock
 
 OWNER=int(os.environ['DISCORD_OWNER_ID'])
 TOKEN=os.environ['DISCORD_BOT_TOKEN']
@@ -226,6 +227,26 @@ def healthy(s):
     return not s.closed and s.proc is not None and s.proc.returncode is None and s.reader is not None and not s.reader.done()
 
 
+class ChannelSession(AppServer):
+    """Keep the channel reserved until the last container cleanup finishes."""
+    lock = None
+
+    async def open(self):
+        self.lock = try_session_lock(BASE, self.key)
+        # A reauthentication may have started since the job was queued.
+        if self.lock is None or not is_verified(self.key):
+            raise RpcError('Channel unavailable during login or verification')
+        await super().open()
+
+    async def close(self):
+        try:
+            await super().close()
+        finally:
+            if self.lock is not None:
+                self.lock.close()
+                self.lock = None
+
+
 @contextlib.asynccontextmanager
 async def reserve(k):
     async with slots:
@@ -252,7 +273,7 @@ async def acquire(k,meta):
             victim=min(candidates)[1]
             logging.info('Evicting idle channel %s/%s to free a resident slot',*victim)
             await sessions.pop(victim).close()
-        s=AppServer(k)
+        s=ChannelSession(k)
         try:
             await s.open(); await s.load_thread(meta['thread'],meta['model'],meta['effort'])
         except BaseException:
@@ -268,7 +289,9 @@ async def maintenance():
         invokers, allowed_keys = current_access(BASE)
         for k, j in list(active.items()):
             if not job_allowed(k,j):
-                if not j.stopped: cancel_recovery(k,j)
+                # Reauthentication temporarily removes verification. Leave
+                # queued and retrying requests available for !resume.
+                if not j.stopped and not can_use(k,j.owner): cancel_recovery(k,j)
                 if j.task and not j.task.done():
                     if j.task.cancelling() == 0:
                         j.task.cancel()
@@ -286,6 +309,7 @@ async def reap_idle(allowed_keys):
                 continue
             reason = ('revoked' if k not in allowed_keys else
                       'disconnected' if not healthy(s) else
+                      'reauthentication' if take_release_request(BASE,k) else
                       'idle timeout' if IDLE and time.monotonic()-s.last_used>=IDLE else None)
             if reason:
                 sessions.pop(k)
@@ -513,7 +537,7 @@ async def on_message(m):
         return
     if not (mention or name in ('!research','!steer')): return
     if not is_verified(k):
-        await send_text(m.channel,'This discussion needs its own device login and sandbox verification. Ask the administrator to run `codex-discord add CHANNEL_URL` on the bot host.'); return
+        await send_text(m.channel,'This discussion needs a device login and sandbox verification. Ask the administrator to run `codex-discord reauth CHANNEL_URL` on the bot host.'); return
     if throttled(m.author.id): await send_text(m.channel,'Please wait 20 seconds between requests.'); return
     if j:
         async with j.steering:

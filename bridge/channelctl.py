@@ -39,9 +39,10 @@ async def verify(k):
         if status!='completed' or not any(shell_pass) or 'webSearch' not in tool_types:
             raise RuntimeError(f'Native verification failed: turn={status}, shell probe={any(shell_pass)}, '
                                f'web search={"webSearch" in tool_types}. No activation marker written.')
-        atomic_json(marker,{'verified':True,'profile':'discord-research','version':6,'fingerprint':fingerprint()})
-        print('PASS: native shell (including Lean/Mathlib and LaTeX) and web-search events observed. Channel verified.',flush=True)
     finally: await s.close()
+    # Publishing the marker lets the bridge launch a new session immediately.
+    atomic_json(marker,{'verified':True,'profile':'discord-research','version':6,'fingerprint':fingerprint()})
+    print('PASS: native shell (including Lean/Mathlib and LaTeX) and web-search events observed. Channel verified.',flush=True)
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument('action',choices=['login','status','probe','verify','stop']); p.add_argument('url'); a=p.parse_args(); k=parse_url(a.url)
